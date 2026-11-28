@@ -1,0 +1,21 @@
+import type { z } from "zod";
+import type { Currency } from "./currency";
+import type {
+  decisionSchema,
+  rateConfigSchema,
+  settingsSchema,
+  tagSchema,
+} from "./schemas";
+
+/** An amount in integer minor units (cents) with its currency. */
+export interface Money {
+  amountMinor: number;
+  currency: Currency;
+}
+
+export type Outcome = "buy" | "skip";
+
+export type Tag = z.infer<typeof tagSchema>;
+export type RateConfig = z.infer<typeof rateConfigSchema>;
+export type Settings = z.infer<typeof settingsSchema>;
+export type Decision = z.infer<typeof decisionSchema>;

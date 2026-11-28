@@ -12,8 +12,21 @@ See what a purchase really costs in hours of work.
 
 ## Tech
 
-TypeScript, React, and Next.js (App Router).
+TypeScript, React, Next.js (App Router), Tailwind CSS, Zod, Recharts. Data is stored in your browser (localStorage). Tests use Vitest and React Testing Library.
+
+## Getting started
+
+Requires Node 22 or newer.
+
+```bash
+npm install
+npm run dev        # start the dev server at http://localhost:3000
+npm test           # run unit tests
+npm run lint       # lint
+npm run typecheck  # type check
+npm run build      # production build
+```
 
 ## Status
 
-Early development. Setup, usage, and contribution details will be added as the project grows.
+Early development. The project is scaffolded; features are being built next (money and hours logic, analytics, then the UI).
