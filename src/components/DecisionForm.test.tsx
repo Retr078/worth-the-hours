@@ -1,0 +1,205 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { Currency } from "@/lib/currency";
+import type { DecisionInput } from "@/lib/decision";
+import { fail, ok } from "@/lib/result";
+import type { Decision, Settings, Tag } from "@/lib/types";
+import { DecisionForm } from "./DecisionForm";
+
+const settings: Settings = {
+  activeCurrency: "USD",
+  rates: { USD: { hourlyRateMinor: 2000, source: { mode: "hourly" } } },
+};
+
+const tags: Tag[] = [
+  { id: "t-food", name: "Food" },
+  { id: "t-fun", name: "Entertainment" },
+];
+
+const toDecision = (input: DecisionInput): Decision => ({
+  ...input,
+  title: input.title.trim(),
+  id: "d1",
+  hourlyRateAtDecisionMinor: 2000,
+  hoursCost: input.priceMinor / 2000,
+  createdAt: "2026-06-15T12:00:00.000Z",
+});
+
+function setup(overrides: Partial<React.ComponentProps<typeof DecisionForm>> = {}) {
+  const onRecord = vi.fn((input: DecisionInput) => ok(toDecision(input)));
+  const onAddTag = vi.fn((name: string) => ok({ id: "t-new", name }));
+  const onChangeCurrency = vi.fn((currency: Currency) =>
+    ok<Settings>({ activeCurrency: currency, rates: settings.rates }),
+  );
+  const utils = render(
+    <DecisionForm
+      settings={settings}
+      tags={tags}
+      onRecord={onRecord}
+      onAddTag={onAddTag}
+      onChangeCurrency={onChangeCurrency}
+      {...overrides}
+    />,
+  );
+  return { onRecord, onAddTag, onChangeCurrency, user: userEvent.setup(), ...utils };
+}
+
+describe("DecisionForm", () => {
+  it("asks the user to set a rate when none exists for the active currency", () => {
+    setup({ settings: null });
+    expect(screen.getByRole("link", { name: /settings/i })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    expect(screen.queryByRole("button", { name: /buy/i })).not.toBeInTheDocument();
+  });
+
+  it("previews the hours of work while the price is typed", async () => {
+    const { user } = setup();
+    await user.type(screen.getByLabelText(/price/i), "100");
+    expect(screen.getByRole("status")).toHaveTextContent("5h of work");
+  });
+
+  it("records a skip with the right input and confirms what was saved", async () => {
+    const { user, onRecord } = setup();
+
+    await user.type(screen.getByLabelText(/what is it/i), "Headphones");
+    await user.type(screen.getByLabelText(/price/i), "100");
+    await user.selectOptions(screen.getByLabelText(/^tag$/i), "t-fun");
+    await user.click(screen.getByRole("button", { name: /skip/i }));
+
+    expect(onRecord).toHaveBeenCalledWith({
+      title: "Headphones",
+      priceMinor: 10000,
+      currency: "USD",
+      tagId: "t-fun",
+      outcome: "skip",
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(/saved/i);
+    expect(screen.getByLabelText(/what is it/i)).toHaveValue("");
+    expect(screen.getByLabelText(/price/i)).toHaveValue("");
+  });
+
+  it("records a buy", async () => {
+    const { user, onRecord } = setup();
+
+    await user.type(screen.getByLabelText(/what is it/i), "Lunch");
+    await user.type(screen.getByLabelText(/price/i), "12.50");
+    await user.selectOptions(screen.getByLabelText(/^tag$/i), "t-food");
+    await user.click(screen.getByRole("button", { name: /buy/i }));
+
+    expect(onRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ priceMinor: 1250, outcome: "buy" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(/spent/i);
+  });
+
+  it("shows an error and does not record when the price is invalid", async () => {
+    const { user, onRecord } = setup();
+
+    await user.type(screen.getByLabelText(/what is it/i), "Lunch");
+    await user.type(screen.getByLabelText(/price/i), "abc");
+    await user.click(screen.getByRole("button", { name: /buy/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/valid amount/i);
+    expect(onRecord).not.toHaveBeenCalled();
+  });
+
+  it("keeps the form filled and shows the error when recording fails", async () => {
+    const { user } = setup({ onRecord: () => fail("Choose a tag") });
+
+    await user.type(screen.getByLabelText(/what is it/i), "Lunch");
+    await user.type(screen.getByLabelText(/price/i), "12");
+    await user.click(screen.getByRole("button", { name: /buy/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a tag");
+    expect(screen.getByLabelText(/what is it/i)).toHaveValue("Lunch");
+  });
+
+  it("adds a new tag and selects it", async () => {
+    const { user, onAddTag, rerender, onRecord } = setup();
+    // The parent owns tags; simulate it re-rendering with the new tag included.
+    onAddTag.mockImplementation((name: string) => {
+      const tag = { id: "t-new", name };
+      rerender(
+        <DecisionForm
+          settings={settings}
+          tags={[...tags, tag]}
+          onRecord={onRecord}
+          onAddTag={onAddTag}
+          onChangeCurrency={() => ok(settings)}
+        />,
+      );
+      return ok(tag);
+    });
+
+    await user.type(screen.getByLabelText(/new tag/i), "Travel");
+    await user.click(screen.getByRole("button", { name: /add tag/i }));
+
+    expect(onAddTag).toHaveBeenCalledWith("Travel");
+    expect(screen.getByLabelText(/^tag$/i)).toHaveValue("t-new");
+  });
+
+  it("shows a currency picker set to the remembered currency", () => {
+    setup({
+      settings: { ...settings, activeCurrency: "USD" },
+    });
+    expect(screen.getByLabelText(/^currency$/i)).toHaveValue("USD");
+    expect(screen.getByLabelText(/price \(usd\)/i)).toBeInTheDocument();
+  });
+
+  it("asks the parent to remember a newly chosen currency", async () => {
+    const { user, onChangeCurrency } = setup();
+    await user.selectOptions(screen.getByLabelText(/^currency$/i), "EUR");
+    expect(onChangeCurrency).toHaveBeenCalledWith("EUR");
+  });
+
+  it("keeps the currency picker visible when the chosen currency has no rate yet", () => {
+    setup({ settings: { activeCurrency: "EUR", rates: settings.rates } });
+    expect(screen.getByLabelText(/^currency$/i)).toHaveValue("EUR");
+    expect(screen.getByText(/hourly rate for EUR/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /buy/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the error when the currency cannot be saved", async () => {
+    const { user } = setup({ onChangeCurrency: () => fail("Browser storage is full.") });
+    await user.selectOptions(screen.getByLabelText(/^currency$/i), "EUR");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Browser storage is full.");
+  });
+
+  it("records decisions in the chosen currency", async () => {
+    const eurSettings: Settings = {
+      activeCurrency: "EUR",
+      rates: { EUR: { hourlyRateMinor: 1500, source: { mode: "hourly" } } },
+    };
+    const { user, onRecord } = setup({ settings: eurSettings });
+
+    await user.type(screen.getByLabelText(/what is it/i), "Book");
+    await user.type(screen.getByLabelText(/price/i), "15");
+    await user.selectOptions(screen.getByLabelText(/^tag$/i), "t-food");
+    await user.click(screen.getByRole("button", { name: /skip/i }));
+
+    expect(onRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: "EUR", priceMinor: 1500 }),
+    );
+  });
+
+  it("adds the tag when Enter is pressed in the new tag field", async () => {
+    const { user, onAddTag, onRecord } = setup();
+
+    await user.type(screen.getByLabelText(/new tag/i), "Travel{Enter}");
+
+    expect(onAddTag).toHaveBeenCalledWith("Travel");
+    expect(onRecord).not.toHaveBeenCalled();
+  });
+
+  it("shows the error when adding a tag fails", async () => {
+    const { user } = setup({ onAddTag: () => fail("A tag named \"Food\" already exists.") });
+
+    await user.type(screen.getByLabelText(/new tag/i), "Food");
+    await user.click(screen.getByRole("button", { name: /add tag/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/already exists/i);
+  });
+});

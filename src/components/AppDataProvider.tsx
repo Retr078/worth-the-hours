@@ -1,0 +1,160 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { buildDecision, type DecisionInput } from "@/lib/decision";
+import {
+  createLocalStorageRepository,
+  type Repository,
+} from "@/lib/repository";
+import type { Currency } from "@/lib/currency";
+import { newId } from "@/lib/id";
+import { fail, type Result } from "@/lib/result";
+import { withActiveCurrency } from "@/lib/settings";
+import type { Decision, Settings, Tag } from "@/lib/types";
+
+interface Snapshot {
+  status: "loading" | "ready";
+  settings: Settings | null;
+  tags: Tag[];
+  decisions: Decision[];
+  loadError: string | null;
+}
+
+export interface AppData extends Snapshot {
+  saveSettings(settings: Settings): Result<Settings>;
+  /** Remembers the currency used for logging purchases. */
+  setActiveCurrency(currency: Currency): Result<Settings>;
+  addTag(name: string): Result<Tag>;
+  recordDecision(input: DecisionInput): Result<Decision>;
+  deleteDecision(id: string): Result<void>;
+}
+
+const NOT_READY = "Storage is not ready yet. Please try again in a moment.";
+
+const initial: Snapshot = {
+  status: "loading",
+  settings: null,
+  tags: [],
+  decisions: [],
+  loadError: null,
+};
+
+function load(repo: Repository): Snapshot {
+  const settings = repo.getSettings();
+  const tags = repo.listTags();
+  const decisions = repo.listDecisions();
+  const firstError = [settings, tags, decisions].find((r) => !r.ok);
+
+  return {
+    status: "ready",
+    settings: settings.ok ? settings.value : null,
+    tags: tags.ok ? tags.value : [],
+    decisions: decisions.ok ? decisions.value : [],
+    loadError: firstError && !firstError.ok ? firstError.error : null,
+  };
+}
+
+const AppDataContext = createContext<AppData | null>(null);
+
+export function useAppData(): AppData {
+  const value = useContext(AppDataContext);
+  if (!value) throw new Error("useAppData must be used inside <AppDataProvider>.");
+  return value;
+}
+
+/**
+ * Holds settings, tags and decisions for every page. Storage is read after
+ * mount, because localStorage does not exist on the server.
+ */
+export function AppDataProvider({
+  children,
+  repository,
+}: {
+  children: ReactNode;
+  repository?: Repository;
+}) {
+  const [data, setData] = useState<Snapshot>(initial);
+  const repoRef = useRef<Repository | null>(null);
+
+  useEffect(() => {
+    try {
+      repoRef.current = repository ?? createLocalStorageRepository(window.localStorage);
+    } catch {
+      // Reading window.localStorage throws when storage is blocked by the browser.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- storage only exists after mount
+      setData({
+        ...initial,
+        status: "ready",
+        loadError: "Browser storage is blocked, so nothing can be saved.",
+      });
+      return;
+    }
+    setData(load(repoRef.current));
+  }, [repository]);
+
+  const value = useMemo<AppData>(
+    () => {
+      const saveSettings = (settings: Settings): Result<Settings> => {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const saved = repo.saveSettings(settings);
+        if (saved.ok) setData((prev) => ({ ...prev, settings: saved.value }));
+        return saved;
+      };
+
+      return {
+        ...data,
+
+        saveSettings,
+
+        setActiveCurrency(currency) {
+          return saveSettings(withActiveCurrency(data.settings, currency));
+        },
+
+        addTag(name) {
+          const repo = repoRef.current;
+          if (!repo) return fail(NOT_READY);
+          const added = repo.addTag(name);
+          if (added.ok) setData((prev) => ({ ...prev, tags: [...prev.tags, added.value] }));
+          return added;
+        },
+
+        recordDecision(input) {
+          const repo = repoRef.current;
+          if (!repo) return fail(NOT_READY);
+          const built = buildDecision(input, data.settings, new Date(), newId());
+          if (!built.ok) return built;
+          const saved = repo.saveDecision(built.value);
+          if (saved.ok) {
+            setData((prev) => ({ ...prev, decisions: [...prev.decisions, saved.value] }));
+          }
+          return saved;
+        },
+
+        deleteDecision(id) {
+          const repo = repoRef.current;
+          if (!repo) return fail(NOT_READY);
+          const deleted = repo.deleteDecision(id);
+          if (deleted.ok) {
+            setData((prev) => ({
+              ...prev,
+              decisions: prev.decisions.filter((d) => d.id !== id),
+            }));
+          }
+          return deleted;
+        },
+      };
+    },
+    [data],
+  );
+
+  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
+}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { newId } from "./id";
 import { fail, ok, type Result } from "./result";
 import { decisionSchema, settingsSchema, tagSchema } from "./schemas";
 import type { Decision, Settings, Tag } from "./types";
@@ -37,10 +38,6 @@ export interface Repository {
 
 const decisionsSchema = z.array(decisionSchema);
 const tagsSchema = z.array(tagSchema);
-
-function newId(): string {
-  return globalThis.crypto.randomUUID();
-}
 
 function read<T>(
   store: KeyValueStore,
