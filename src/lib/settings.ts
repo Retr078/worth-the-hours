@@ -1,10 +1,11 @@
 import { formatAmountInput } from "./amount-input";
+import { browserTimeZone } from "./calendar";
 import type { Currency } from "./currency";
 import { parseMoney } from "./money";
 import { hourlyRateFromMonthly } from "./rate";
 import { fail, ok, type Result } from "./result";
-import { rateConfigSchema } from "./schemas";
-import type { RateConfig, Settings } from "./types";
+import { profileSchema, rateConfigSchema } from "./schemas";
+import type { Profile, RateConfig, Settings } from "./types";
 
 /** Raw text of the settings form, before validation. */
 export interface RateFormValues {
@@ -73,6 +74,7 @@ export function applyRate(
   rate: RateConfig,
 ): Settings {
   return {
+    ...settings,
     activeCurrency: currency,
     rates: { ...settings?.rates, [currency]: rate },
   };
@@ -83,7 +85,7 @@ export function withActiveCurrency(
   settings: Settings | null,
   currency: Currency,
 ): Settings {
-  return { activeCurrency: currency, rates: { ...settings?.rates } };
+  return { ...settings, activeCurrency: currency, rates: { ...settings?.rates } };
 }
 
 /** Initial form values for a currency, from its saved rate if there is one. */
@@ -115,4 +117,66 @@ export function rateFormValues(
     hoursPerDayText: String(rate.source.hoursPerDay),
     weekdaysPerMonthText: String(rate.source.weekdaysPerMonth),
   };
+}
+
+/** Raw text of the profile part of the form, before validation. */
+export interface ProfileFormValues {
+  name: string;
+  timeZone: string;
+}
+
+/** Validates the name and time zone. */
+export function buildProfile(values: ProfileFormValues): Result<Profile> {
+  const parsed = profileSchema.safeParse(values);
+  return parsed.success
+    ? ok(parsed.data)
+    : fail(parsed.error.issues[0]?.message ?? "Invalid profile.");
+}
+
+export type ProfileField = "name" | "timeZone";
+
+/** Which profile input an error is about, or null when both are valid. */
+export function invalidProfileField(values: ProfileFormValues): ProfileField | null {
+  const parsed = profileSchema.safeParse(values);
+  if (parsed.success) return null;
+  return parsed.error.issues[0]?.path[0] === "timeZone" ? "timeZone" : "name";
+}
+
+/** Returns new settings with the profile set. */
+export function withProfile(settings: Settings | null, profile: Profile): Settings {
+  return {
+    activeCurrency: settings?.activeCurrency ?? "USD",
+    rates: { ...settings?.rates },
+    profile,
+  };
+}
+
+/** Initial profile values: what was saved, or this browser's time zone. */
+export function profileFormValues(settings: Settings | null): ProfileFormValues {
+  return {
+    name: settings?.profile?.name ?? "",
+    timeZone: settings?.profile?.timeZone ?? browserTimeZone(),
+  };
+}
+
+/** The time zone to use for dates: the saved one, or this browser's. */
+export function timeZoneFor(settings: Settings | null): string {
+  return settings?.profile?.timeZone ?? browserTimeZone();
+}
+
+export type RateField = "amount" | "hours" | "days";
+
+/**
+ * Which rate input an error is about, so only that field is marked invalid.
+ * Returns null when the values are valid.
+ */
+export function invalidRateField(values: RateFormValues): RateField | null {
+  if (!parseMoney(values.amountText, values.currency).ok) return "amount";
+  if (values.mode === "hourly") return null;
+
+  const hours = parseSchedule(values.hoursPerDayText, "hours per day");
+  if (!hours.ok || hours.value <= 0 || hours.value > 24) return "hours";
+  const days = parseSchedule(values.weekdaysPerMonthText, "working days per month");
+  if (!days.ok || days.value <= 0 || days.value > 23) return "days";
+  return buildRateConfig(values).ok ? null : "amount";
 }

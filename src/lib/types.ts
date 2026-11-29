@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { Currency } from "./currency";
 import type {
   decisionSchema,
+  profileSchema,
   rateConfigSchema,
   settingsSchema,
   tagSchema,
@@ -17,5 +18,6 @@ export type Outcome = "buy" | "skip";
 
 export type Tag = z.infer<typeof tagSchema>;
 export type RateConfig = z.infer<typeof rateConfigSchema>;
+export type Profile = z.infer<typeof profileSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type Decision = z.infer<typeof decisionSchema>;

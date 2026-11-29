@@ -1,13 +1,22 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { listTimeZones } from "@/lib/calendar";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import { formatMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
 import {
   applyRate,
+  buildProfile,
   buildRateConfig,
+  invalidProfileField,
+  invalidRateField,
+  profileFormValues,
   rateFormValues,
+  withProfile,
+  type ProfileField,
+  type ProfileFormValues,
+  type RateField,
   type RateFormValues,
 } from "@/lib/settings";
 import type { Settings } from "@/lib/types";
@@ -19,20 +28,41 @@ const ERROR_ID = "settings-error";
 interface Props {
   settings: Settings | null;
   onSave: (settings: Settings) => Result<Settings>;
+  /** `onboarding` is the first-use screen: same fields, a different button. */
+  variant?: "settings" | "onboarding";
 }
 
-/** `invalidInput` is set when the typed values were rejected, not when storage failed. */
-type Message = { kind: "error" | "saved"; text: string; invalidInput?: boolean };
+type Field = ProfileField | RateField;
 
-export function SettingsForm({ settings, onSave }: Props) {
+/** `field` is set when the typed values were rejected, not when storage failed. */
+type Message = { id: number; kind: "error" | "saved"; text: string; field?: Field | null };
+
+export function SettingsForm({ settings, onSave, variant = "settings" }: Props) {
   const modeName = useId();
+  const messageCount = useRef(0);
+  const [profile, setProfile] = useState<ProfileFormValues>(() => profileFormValues(settings));
   const [values, setValues] = useState<RateFormValues>(() =>
     rateFormValues(settings, settings?.activeCurrency ?? "USD"),
   );
   const [message, setMessage] = useState<Message | null>(null);
 
+  const zones = useMemo(
+    () => [...new Set([...listTimeZones(), profile.timeZone])].sort(),
+    [profile.timeZone],
+  );
+
+  const show = (kind: Message["kind"], text: string, field?: Field | null) => {
+    messageCount.current += 1;
+    setMessage({ id: messageCount.current, kind, text, field });
+  };
+
   const update = (patch: Partial<RateFormValues>) => {
     setValues((current) => ({ ...current, ...patch }));
+    setMessage(null);
+  };
+
+  const updateProfile = (patch: Partial<ProfileFormValues>) => {
+    setProfile((current) => ({ ...current, ...patch }));
     setMessage(null);
   };
 
@@ -42,30 +72,75 @@ export function SettingsForm({ settings, onSave }: Props) {
   };
 
   const monthly = values.mode === "monthly";
-  const rateError = message?.kind === "error" && message.invalidInput;
-  /** aria attributes that tie the rate inputs to the validation error. */
-  const rateField = rateError
-    ? ({ "aria-invalid": true, "aria-describedby": ERROR_ID } as const)
-    : {};
   const derived = monthly ? buildRateConfig(values) : null;
+
+  /** aria attributes that tie one input to the validation error about it. */
+  const fieldError = (field: Field) =>
+    message?.kind === "error" && message.field === field
+      ? ({ "aria-invalid": true, "aria-describedby": ERROR_ID } as const)
+      : {};
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    const rate = buildRateConfig(values);
-    if (!rate.ok) {
-      setMessage({ kind: "error", text: rate.error, invalidInput: true });
+
+    const who = buildProfile(profile);
+    if (!who.ok) {
+      show("error", who.error, invalidProfileField(profile));
       return;
     }
-    const saved = onSave(applyRate(settings, values.currency, rate.value));
-    setMessage(
-      saved.ok
-        ? { kind: "saved", text: "Settings saved." }
-        : { kind: "error", text: saved.error },
-    );
+    const rate = buildRateConfig(values);
+    if (!rate.ok) {
+      show("error", rate.error, invalidRateField(values));
+      return;
+    }
+
+    const saved = onSave(withProfile(applyRate(settings, values.currency, rate.value), who.value));
+    if (saved.ok) show("saved", "Settings saved.");
+    else show("error", saved.error);
   };
 
   return (
     <form onSubmit={handleSubmit} className={`${cardClass} space-y-5`} noValidate>
+      <div>
+        <label htmlFor="name" className={labelClass}>
+          Your name
+        </label>
+        <input
+          id="name"
+          type="text"
+          autoComplete="name"
+          maxLength={60}
+          aria-required="true"
+          className={fieldClass}
+          value={profile.name}
+          {...fieldError("name")}
+          onChange={(e) => updateProfile({ name: e.target.value })}
+        />
+      </div>
+
+      <div>
+        <label htmlFor="time-zone" className={labelClass}>
+          Time zone
+        </label>
+        <select
+          id="time-zone"
+          className={fieldClass}
+          value={profile.timeZone}
+          {...fieldError("timeZone")}
+          onChange={(e) => updateProfile({ timeZone: e.target.value })}
+        >
+          {zones.map((zone) => (
+            <option key={zone} value={zone}>
+              {zone}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          Your days start and end at midnight here, so periods like “last 7 days” match your
+          own calendar.
+        </p>
+      </div>
+
       <div>
         <label htmlFor="currency" className={labelClass}>
           Currency
@@ -121,7 +196,7 @@ export function SettingsForm({ settings, onSave }: Props) {
           inputMode="decimal"
           autoComplete="off"
           className={fieldClass}
-          {...rateField}
+          {...fieldError("amount")}
           value={values.amountText}
           onChange={(e) => update({ amountText: e.target.value })}
         />
@@ -139,7 +214,7 @@ export function SettingsForm({ settings, onSave }: Props) {
                 type="text"
                 inputMode="decimal"
                 className={fieldClass}
-                {...rateField}
+                {...fieldError("hours")}
                 value={values.hoursPerDayText}
                 onChange={(e) => update({ hoursPerDayText: e.target.value })}
               />
@@ -153,7 +228,7 @@ export function SettingsForm({ settings, onSave }: Props) {
                 type="text"
                 inputMode="decimal"
                 className={fieldClass}
-                {...rateField}
+                {...fieldError("days")}
                 value={values.weekdaysPerMonthText}
                 onChange={(e) => update({ weekdaysPerMonthText: e.target.value })}
               />
@@ -167,15 +242,15 @@ export function SettingsForm({ settings, onSave }: Props) {
         </>
       )}
 
-      <LiveMessage kind="error" id={ERROR_ID}>
+      <LiveMessage kind="error" id={ERROR_ID} nonce={message?.id}>
         {message?.kind === "error" ? message.text : null}
       </LiveMessage>
-      <LiveMessage kind="status">
+      <LiveMessage kind="status" nonce={message?.id}>
         {message?.kind === "saved" ? message.text : null}
       </LiveMessage>
 
       <button type="submit" className={primaryButton}>
-        Save settings
+        {variant === "onboarding" ? "Get started" : "Save settings"}
       </button>
     </form>
   );

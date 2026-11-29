@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decisionInputSchema,
   decisionSchema,
+  profileSchema,
   settingsSchema,
   tagSchema,
 } from "./schemas";
@@ -156,5 +157,19 @@ describe("settingsSchema", () => {
       rates: { USD: { hourlyRateMinor: 3000, source: { mode: "weekly" } } },
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("profileSchema and settings profile", () => {
+  it("accepts a name and a valid time zone", () => {
+    expect(profileSchema.safeParse({ name: "Sam", timeZone: "Europe/Berlin" }).success).toBe(true);
+  });
+
+  it("rejects an unknown time zone", () => {
+    expect(profileSchema.safeParse({ name: "Sam", timeZone: "Nowhere/City" }).success).toBe(false);
+  });
+
+  it("keeps older saved settings without a profile valid", () => {
+    expect(settingsSchema.safeParse({ activeCurrency: "USD", rates: {} }).success).toBe(true);
   });
 });

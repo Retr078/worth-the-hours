@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   applyRate,
+  buildProfile,
   buildRateConfig,
+  invalidRateField,
+  profileFormValues,
   rateFormValues,
+  timeZoneFor,
   withActiveCurrency,
+  withProfile,
+  type RateFormValues,
 } from "./settings";
+import { browserTimeZone } from "./calendar";
 import type { Settings } from "./types";
 
 describe("buildRateConfig", () => {
@@ -188,5 +195,94 @@ describe("rateFormValues", () => {
       hoursPerDayText: "7",
       weekdaysPerMonthText: "20",
     });
+  });
+});
+
+describe("profile", () => {
+  it("accepts a name and a real time zone, trimming the name", () => {
+    expect(buildProfile({ name: "  Sam ", timeZone: "America/New_York" })).toEqual({
+      ok: true,
+      value: { name: "Sam", timeZone: "America/New_York" },
+    });
+  });
+
+  it("rejects a blank name, a very long name and an unknown zone", () => {
+    expect(buildProfile({ name: "   ", timeZone: "UTC" }).ok).toBe(false);
+    expect(buildProfile({ name: "x".repeat(61), timeZone: "UTC" }).ok).toBe(false);
+    const bad = buildProfile({ name: "Sam", timeZone: "Mars/Olympus" });
+    expect(bad).toEqual({ ok: false, error: "Choose a valid time zone." });
+  });
+
+  it("keeps the rates and the active currency when the profile is set", () => {
+    const base: Settings = {
+      activeCurrency: "EUR",
+      rates: { EUR: { hourlyRateMinor: 1500, source: { mode: "hourly" } } },
+    };
+    const next = withProfile(base, { name: "Sam", timeZone: "UTC" });
+    expect(next).toEqual({ ...base, profile: { name: "Sam", timeZone: "UTC" } });
+    expect(base).not.toHaveProperty("profile");
+  });
+
+  it("keeps the profile when a rate or the active currency changes", () => {
+    const base: Settings = {
+      activeCurrency: "USD",
+      rates: {},
+      profile: { name: "Sam", timeZone: "UTC" },
+    };
+    const rate = { hourlyRateMinor: 2000, source: { mode: "hourly" as const } };
+    expect(applyRate(base, "USD", rate).profile).toEqual(base.profile);
+    expect(withActiveCurrency(base, "EUR").profile).toEqual(base.profile);
+  });
+
+  it("starts the form from the saved profile, or from this browser's zone", () => {
+    expect(profileFormValues(null)).toEqual({ name: "", timeZone: browserTimeZone() });
+    expect(
+      profileFormValues({ activeCurrency: "USD", rates: {}, profile: { name: "Sam", timeZone: "UTC" } }),
+    ).toEqual({ name: "Sam", timeZone: "UTC" });
+  });
+
+  it("uses the saved zone for dates, falling back to the browser's", () => {
+    expect(timeZoneFor(null)).toBe(browserTimeZone());
+    expect(
+      timeZoneFor({ activeCurrency: "USD", rates: {}, profile: { name: "Sam", timeZone: "Asia/Tokyo" } }),
+    ).toBe("Asia/Tokyo");
+  });
+});
+
+describe("invalidRateField", () => {
+  const values = (patch: Partial<RateFormValues>): RateFormValues => ({
+    currency: "USD",
+    mode: "monthly",
+    amountText: "4000",
+    hoursPerDayText: "8",
+    weekdaysPerMonthText: "21.67",
+    ...patch,
+  });
+
+  it("is null when everything is valid", () => {
+    expect(invalidRateField(values({}))).toBeNull();
+    expect(invalidRateField(values({ mode: "hourly", amountText: "20" }))).toBeNull();
+  });
+
+  it("points at the amount when it cannot be read", () => {
+    expect(invalidRateField(values({ amountText: "abc" }))).toBe("amount");
+    expect(invalidRateField(values({ mode: "hourly", amountText: "" }))).toBe("amount");
+  });
+
+  it("points at hours per day, not the other inputs", () => {
+    expect(invalidRateField(values({ hoursPerDayText: "x" }))).toBe("hours");
+    expect(invalidRateField(values({ hoursPerDayText: "25" }))).toBe("hours");
+    expect(invalidRateField(values({ hoursPerDayText: "0" }))).toBe("hours");
+  });
+
+  it("points at working days per month", () => {
+    expect(invalidRateField(values({ weekdaysPerMonthText: "" }))).toBe("days");
+    expect(invalidRateField(values({ weekdaysPerMonthText: "24" }))).toBe("days");
+  });
+
+  it("ignores the schedule fields when paid by the hour", () => {
+    expect(
+      invalidRateField(values({ mode: "hourly", amountText: "20", hoursPerDayText: "x" })),
+    ).toBeNull();
   });
 });

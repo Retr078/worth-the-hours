@@ -19,6 +19,7 @@ import {
 } from "./ui";
 
 const ERROR_ID = "decision-error";
+const PREVIEW_ID = "price-preview";
 
 /** Which input an error is about, so it can be marked invalid and linked. */
 type ErrorField = "title" | "price" | "tag" | "new-tag" | null;
@@ -46,6 +47,8 @@ export function DecisionForm({
   const [error, setError] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<ErrorField>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+  /** Bumped for every message so one identical to the last is announced again. */
+  const [nonce, setNonce] = useState(0);
 
   const currency = settings?.activeCurrency ?? "USD";
   const rate = settings?.rates[currency];
@@ -53,6 +56,7 @@ export function DecisionForm({
   const showError = (text: string, field: ErrorField = null) => {
     setError(text);
     setErrorField(field);
+    setNonce((n) => n + 1);
   };
   const clearError = () => {
     setError(null);
@@ -69,6 +73,8 @@ export function DecisionForm({
     if (result.ok) clearError();
     else showError(result.error);
     setConfirmation(null);
+    // An amount typed for one currency means something else in another.
+    setPriceText("");
   };
 
   const currencyPicker = (
@@ -118,6 +124,14 @@ export function DecisionForm({
       )
     : null;
 
+  // The preview is read with the field rather than announced on every keystroke.
+  const priceDescribedBy = [
+    error && errorField === "price" ? ERROR_ID : null,
+    hours?.ok ? PREVIEW_ID : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   const edit = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
     clearError();
@@ -157,6 +171,7 @@ export function DecisionForm({
         ? `Skipped “${savedTitle}”. You saved ${amount}.`
         : `Bought “${savedTitle}”. You spent ${amount}.`,
     );
+    setNonce((n) => n + 1);
     clearError();
     setTitle("");
     setPriceText("");
@@ -209,9 +224,10 @@ export function DecisionForm({
           className={fieldClass}
           value={priceText}
           {...fieldError("price")}
+          aria-describedby={priceDescribedBy || undefined}
           onChange={(e) => edit(setPriceText)(e.target.value)}
         />
-        <div aria-live="polite" aria-atomic="true">
+        <div id={PREVIEW_ID}>
           {hours?.ok && (
             <p className="mt-2 text-lg font-semibold">
               {formatHours(hours.value)} of work
@@ -269,10 +285,12 @@ export function DecisionForm({
         </div>
       </div>
 
-      <LiveMessage kind="error" id={ERROR_ID}>
+      <LiveMessage kind="error" id={ERROR_ID} nonce={nonce}>
         {error}
       </LiveMessage>
-      <LiveMessage kind="status">{confirmation}</LiveMessage>
+      <LiveMessage kind="status" nonce={nonce}>
+        {confirmation}
+      </LiveMessage>
 
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className={primaryButton} onClick={() => decide("buy")}>
@@ -282,6 +300,9 @@ export function DecisionForm({
           Skip
         </button>
       </div>
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        Buy records what you spend. Skip records what you save.
+      </p>
     </form>
   );
 }

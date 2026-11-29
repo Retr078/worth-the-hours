@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { sampleDecisions, seed, SETTINGS, TAGS } from "./support/seed";
+import { sampleDecisions, seed, SETTINGS, TAGS, utcDay } from "./support/seed";
 
 const spent = (page: Page) => page.getByRole("group", { name: "Spent", exact: true });
 const saved = (page: Page) => page.getByRole("group", { name: "Saved", exact: true });
@@ -27,11 +27,8 @@ test("a custom range only counts decisions inside it", async ({ page }) => {
   await page.getByLabel("Period", { exact: true }).selectOption("custom");
   await expect(page.getByText(/choose a start and an end date/i)).toBeVisible();
 
-  const today = new Date();
-  const from = new Date(today.getTime() - 5 * 86_400_000);
-  const iso = (d: Date) => d.toLocaleDateString("en-CA");
-  await page.getByLabel("From", { exact: true }).fill(iso(from));
-  await page.getByLabel("To", { exact: true }).fill(iso(today));
+  await page.getByLabel("From", { exact: true }).fill(utcDay(5));
+  await page.getByLabel("To", { exact: true }).fill(utcDay(0));
 
   await expect(spent(page)).toContainText("$20.00");
   await expect(saved(page)).toContainText("$100.00");
@@ -67,7 +64,8 @@ test("each chart has a table with the same figures, in money or hours", async ({
   await expect(table).toContainText("$100.00");
 
   await page.getByRole("radio", { name: "Hours" }).check();
-  await expect(table).toContainText("5h");
+  // An exact cell, so "15h" or "25h" could never satisfy it.
+  await expect(table.getByRole("cell", { name: "5h", exact: true })).toBeVisible();
   await expect(table).not.toContainText("$100.00");
 
   const overTime = page.getByRole("figure", { name: /over time/i });
@@ -79,11 +77,9 @@ test("shows an empty state with a way forward when a currency has nothing in the
   page,
 }) => {
   await page.getByLabel("Period", { exact: true }).selectOption("custom");
-  const iso = (daysAgo: number) =>
-    new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-CA");
   // 60 to 80 days ago holds no decisions in any currency.
-  await page.getByLabel("From", { exact: true }).fill(iso(80));
-  await page.getByLabel("To", { exact: true }).fill(iso(60));
+  await page.getByLabel("From", { exact: true }).fill(utcDay(80));
+  await page.getByLabel("To", { exact: true }).fill(utcDay(60));
   await page.getByLabel("Currency", { exact: true }).selectOption("EUR");
 
   await expect(page.getByText("No EUR decisions in this period.")).toBeVisible();

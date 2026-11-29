@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fail, ok, type Result } from "@/lib/result";
@@ -151,5 +152,86 @@ describe("HistoryList", () => {
   it("lets long titles wrap instead of cutting them off", () => {
     render(<HistoryList decisions={[base]} tags={tags} onDelete={() => ok(undefined)} />);
     expect(screen.getByText("Lunch").className).not.toMatch(/truncate/);
+  });
+
+  describe("keeping the user's place after a delete", () => {
+    const rows = ["Newest", "Middle", "Oldest"].map((title, i): Decision => ({
+      ...base,
+      id: `r${i}`,
+      title,
+      createdAt: new Date(2026, 5, 20 - i).toISOString(),
+    }));
+
+    function Harness({ initial }: { initial: Decision[] }) {
+      const [items, setItems] = useState(initial);
+      return (
+        <HistoryList
+          decisions={items}
+          tags={tags}
+          onDelete={(id) => {
+            setItems((current) => current.filter((d) => d.id !== id));
+            return ok(undefined);
+          }}
+        />
+      );
+    }
+
+    const remove = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
+      await user.click(screen.getByRole("button", { name: `Delete ${title}` }));
+      await user.click(screen.getByRole("button", { name: "Yes, delete" }));
+    };
+
+    it("moves focus to the next row's Delete button", async () => {
+      const user = userEvent.setup();
+      render(<Harness initial={rows} />);
+      await remove(user, "Middle");
+      expect(screen.getByRole("button", { name: "Delete Oldest" })).toHaveFocus();
+    });
+
+    it("moves focus to the previous row when the last row is deleted", async () => {
+      const user = userEvent.setup();
+      render(<Harness initial={rows} />);
+      await remove(user, "Oldest");
+      expect(screen.getByRole("button", { name: "Delete Middle" })).toHaveFocus();
+    });
+
+    it("falls back to the list when nothing is left", async () => {
+      const user = userEvent.setup();
+      render(<Harness initial={[rows[0]]} />);
+      await remove(user, "Newest");
+      expect(screen.getByRole("group", { name: "Decision history" })).toHaveFocus();
+    });
+
+    it("announces a second delete with the same title again", async () => {
+      const user = userEvent.setup();
+      const twins = [
+        { ...base, id: "t1", title: "Coffee", createdAt: new Date(2026, 5, 20).toISOString() },
+        { ...base, id: "t2", title: "Coffee", createdAt: new Date(2026, 5, 19).toISOString() },
+      ];
+      render(<Harness initial={twins} />);
+
+      await user.click(screen.getAllByRole("button", { name: "Delete Coffee" })[0]);
+      await user.click(screen.getByRole("button", { name: "Yes, delete" }));
+      const first = screen.getByText("Deleted “Coffee”.");
+
+      await user.click(screen.getByRole("button", { name: "Delete Coffee" }));
+      await user.click(screen.getByRole("button", { name: "Yes, delete" }));
+
+      expect(screen.getByText("Deleted “Coffee”.")).not.toBe(first);
+    });
+  });
+
+  it("shows dates in the chosen time zone", () => {
+    // 02:30 UTC on 16 June is still 15 June in New York.
+    const late = { ...base, createdAt: "2026-06-16T02:30:00.000Z" };
+    const { rerender } = render(
+      <HistoryList decisions={[late]} tags={tags} onDelete={() => ok(undefined)} timeZone="America/New_York" />,
+    );
+    expect(screen.getByText("Jun 15, 2026")).toBeInTheDocument();
+
+    rerender(
+      <HistoryList decisions={[late]} tags={tags} onDelete={() => ok(undefined)} timeZone="UTC" />,
+    );
+    expect(screen.getByText("Jun 16, 2026")).toBeInTheDocument();
   });
 });

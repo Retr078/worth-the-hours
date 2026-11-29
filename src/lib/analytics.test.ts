@@ -164,3 +164,27 @@ describe("summarizeByTag", () => {
     expect(summarizeByTag([])).toEqual([]);
   });
 });
+
+describe("ranges in a chosen time zone", () => {
+  it("makes a month run from midnight to midnight in that zone", () => {
+    const range = monthRange(2026, 5, "America/New_York");
+    expect(range.start.toISOString()).toBe("2026-06-01T04:00:00.000Z");
+    expect(range.end.toISOString()).toBe("2026-07-01T04:00:00.000Z");
+  });
+
+  it("makes a year span 365 or 366 days", () => {
+    const days = (year: number) => {
+      const r = yearRange(year, "UTC");
+      return (r.end.getTime() - r.start.getTime()) / 86_400_000;
+    };
+    expect(days(2025)).toBe(365);
+    expect(days(2024)).toBe(366);
+  });
+
+  it("includes today when taking the last N days", () => {
+    const range = lastDaysRange(new Date("2026-06-15T23:30:00Z"), 3, "Asia/Tokyo");
+    // It is already 16 June in Tokyo, so the window is 14 to 16 June.
+    expect(range.start.toISOString()).toBe("2026-06-13T15:00:00.000Z");
+    expect(range.end.toISOString()).toBe("2026-06-16T15:00:00.000Z");
+  });
+});

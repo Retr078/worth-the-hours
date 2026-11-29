@@ -1,3 +1,4 @@
+import { addDays, browserTimeZone, dayPartsOf, firstOfMonth, startOfDay } from "./calendar";
 import type { Currency } from "./currency";
 import type { Decision } from "./types";
 
@@ -21,21 +22,36 @@ export interface TagSummary extends Summary {
   tagId: string;
 }
 
-/** One calendar month in local time. `month` is 0-based, like `Date`. */
-export function monthRange(year: number, month: number): DateRange {
-  return { start: new Date(year, month, 1), end: new Date(year, month + 1, 1) };
+/** One calendar month in `timeZone`. `month` is 0-based, like `Date`. */
+export function monthRange(
+  year: number,
+  month: number,
+  timeZone: string = browserTimeZone(),
+): DateRange {
+  return {
+    start: startOfDay(firstOfMonth(year, month), timeZone),
+    end: startOfDay(firstOfMonth(year, month, 1), timeZone),
+  };
 }
 
-export function yearRange(year: number): DateRange {
-  return { start: new Date(year, 0, 1), end: new Date(year + 1, 0, 1) };
+export function yearRange(year: number, timeZone: string = browserTimeZone()): DateRange {
+  return {
+    start: startOfDay({ year, month: 0, day: 1 }, timeZone),
+    end: startOfDay({ year: year + 1, month: 0, day: 1 }, timeZone),
+  };
 }
 
-/** The last `days` calendar days, including the day of `now`. */
-export function lastDaysRange(now: Date, days: number): DateRange {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const d = now.getDate();
-  return { start: new Date(y, m, d - (days - 1)), end: new Date(y, m, d + 1) };
+/** The last `days` calendar days in `timeZone`, including the day of `now`. */
+export function lastDaysRange(
+  now: Date,
+  days: number,
+  timeZone: string = browserTimeZone(),
+): DateRange {
+  const today = dayPartsOf(now, timeZone);
+  return {
+    start: startOfDay(addDays(today, -(days - 1)), timeZone),
+    end: startOfDay(addDays(today, 1), timeZone),
+  };
 }
 
 export function filterByRange(

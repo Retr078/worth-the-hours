@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Decision, Tag } from "@/lib/types";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 
@@ -268,5 +268,57 @@ describe("AnalyticsPanel empty state", () => {
   it("still lets the user change the filters", () => {
     setup({ decisions: [] });
     expect(screen.getByLabelText(/^period$/i)).toBeInTheDocument();
+  });
+});
+
+describe("AnalyticsPanel staying current", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("falls back to the newest month when the chosen month loses its data", async () => {
+    const user = userEvent.setup();
+    const props = { tags, defaultCurrency: "USD" as const, now };
+    const { rerender } = render(<AnalyticsPanel decisions={decisions} {...props} />);
+    await user.selectOptions(screen.getByLabelText(/^period$/i), "month");
+    await user.selectOptions(screen.getByLabelText(/^month$/i), "2026-3"); // April 2026
+
+    // The April decision is gone, so April is no longer an option.
+    rerender(<AnalyticsPanel decisions={decisions.filter((d) => d.title !== "Old chair")} {...props} />);
+
+    expect(screen.getByLabelText(/^month$/i)).toHaveValue("2026-5");
+    expect(screen.getByRole("group", { name: "Spent" })).toBeInTheDocument();
+  });
+
+  it("moves on to the new day when the tab regains focus after midnight", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 15, 23, 50));
+    // Only a decision from 16 June, which "last 30 days" cannot include until then.
+    const nextDay = [decision({ title: "Midnight", createdAt: new Date(2026, 5, 16, 0, 20).toISOString() })];
+    render(<AnalyticsPanel decisions={nextDay} tags={tags} defaultCurrency="USD" />);
+    expect(screen.getByText(/no usd decisions in this period/i)).toBeInTheDocument();
+
+    vi.setSystemTime(new Date(2026, 5, 16, 0, 30));
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    expect(screen.getByRole("group", { name: "Spent" })).toHaveTextContent("$10.00");
+  });
+
+  it("counts days in the chosen time zone", () => {
+    // 02:30 UTC on 16 June is still 15 June in New York.
+    const late = [decision({ title: "Late", createdAt: "2026-06-16T02:30:00.000Z" })];
+    const today = new Date("2026-06-15T20:00:00.000Z");
+    const { unmount } = render(
+      <AnalyticsPanel decisions={late} tags={tags} defaultCurrency="USD" now={today} timeZone="America/New_York" />,
+    );
+    // The purchase is on 15 June in New York, which is "today" there.
+    expect(screen.getByRole("group", { name: "Spent" })).toHaveTextContent("$10.00");
+    unmount();
+
+    render(<AnalyticsPanel decisions={late} tags={tags} defaultCurrency="USD" now={today} timeZone="UTC" />);
+    // In UTC it happened on 16 June, after "today", so it is outside the window.
+    expect(screen.getByText(/no usd decisions in this period/i)).toBeInTheDocument();
   });
 });

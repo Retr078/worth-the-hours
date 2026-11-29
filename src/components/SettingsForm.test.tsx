@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { browserTimeZone } from "@/lib/calendar";
 import { fail, ok } from "@/lib/result";
 import type { Settings } from "@/lib/types";
 import { SettingsForm } from "./SettingsForm";
@@ -18,6 +19,7 @@ describe("SettingsForm", () => {
     const user = userEvent.setup();
     const onSave = vi.fn((s: Settings) => ok(s));
     render(<SettingsForm settings={null} onSave={onSave} />);
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
 
     await user.type(screen.getByLabelText(/hourly rate/i), "25.50");
     await user.click(screen.getByRole("button", { name: /save/i }));
@@ -25,6 +27,7 @@ describe("SettingsForm", () => {
     expect(onSave).toHaveBeenCalledWith({
       activeCurrency: "USD",
       rates: { USD: { hourlyRateMinor: 2550, source: { mode: "hourly" } } },
+      profile: { name: "Sam", timeZone: browserTimeZone() },
     });
     expect(await screen.findByRole("status")).toHaveTextContent(/saved/i);
   });
@@ -37,6 +40,7 @@ describe("SettingsForm", () => {
   it("clears the amount when switching between per hour and per month", async () => {
     const user = userEvent.setup();
     render(<SettingsForm settings={null} onSave={() => ok(saved)} />);
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
 
     await user.type(screen.getByLabelText(/hourly rate/i), "25");
     await user.click(screen.getByRole("radio", { name: /per month/i }));
@@ -57,6 +61,7 @@ describe("SettingsForm", () => {
     const user = userEvent.setup();
     const onSave = vi.fn((s: Settings) => ok(s));
     render(<SettingsForm settings={null} onSave={onSave} />);
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
 
     await user.click(screen.getByRole("radio", { name: /per month/i }));
     await user.type(screen.getByLabelText(/monthly income/i), "3500");
@@ -88,6 +93,7 @@ describe("SettingsForm", () => {
     const user = userEvent.setup();
     const onSave = vi.fn((s: Settings) => ok(s));
     render(<SettingsForm settings={null} onSave={onSave} />);
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
 
     await user.type(screen.getByLabelText(/hourly rate/i), "abc");
     await user.click(screen.getByRole("button", { name: /save/i }));
@@ -101,6 +107,7 @@ describe("SettingsForm", () => {
     render(
       <SettingsForm settings={null} onSave={() => fail("Browser storage is full.")} />,
     );
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
 
     await user.type(screen.getByLabelText(/hourly rate/i), "20");
     await user.click(screen.getByRole("button", { name: /save/i }));
@@ -111,6 +118,7 @@ describe("SettingsForm", () => {
   it("marks the amount invalid and links it to the validation error", async () => {
     const user = userEvent.setup();
     render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
 
     await user.type(screen.getByLabelText(/hourly rate/i), "abc");
     await user.click(screen.getByRole("button", { name: /save/i }));
@@ -123,6 +131,7 @@ describe("SettingsForm", () => {
   it("does not blame the inputs when saving to storage fails", async () => {
     const user = userEvent.setup();
     render(<SettingsForm settings={null} onSave={() => fail("Browser storage is full.")} />);
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
 
     await user.type(screen.getByLabelText(/hourly rate/i), "20");
     await user.click(screen.getByRole("button", { name: /save/i }));
@@ -133,6 +142,7 @@ describe("SettingsForm", () => {
   it("clears the invalid state when the user edits again", async () => {
     const user = userEvent.setup();
     render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
     await user.type(screen.getByLabelText(/hourly rate/i), "abc");
     await user.click(screen.getByRole("button", { name: /save/i }));
 
@@ -145,5 +155,117 @@ describe("SettingsForm", () => {
     render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
     expect(screen.getByRole("alert")).toBeEmptyDOMElement();
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  describe("profile", () => {
+    it("asks for a name and a time zone, defaulting to this browser's zone", () => {
+      render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+      expect(screen.getByLabelText(/your name/i)).toHaveValue("");
+      expect(screen.getByLabelText(/time zone/i)).toHaveValue(browserTimeZone());
+    });
+
+    it("refuses to save without a name and marks the name field", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn((s: Settings) => ok(s));
+      render(<SettingsForm settings={null} onSave={onSave} />);
+      await user.type(screen.getByLabelText(/hourly rate/i), "20");
+
+      await user.click(screen.getByRole("button", { name: /save/i }));
+
+      expect(onSave).not.toHaveBeenCalled();
+      expect(screen.getByLabelText(/your name/i)).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByLabelText(/your name/i)).toHaveAccessibleDescription(/enter your name/i);
+      expect(screen.getByLabelText(/hourly rate/i)).not.toHaveAttribute("aria-invalid");
+    });
+
+    it("saves the chosen time zone with the rate", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn((s: Settings) => ok(s));
+      render(<SettingsForm settings={null} onSave={onSave} />);
+
+      await user.type(screen.getByLabelText(/your name/i), "Sam");
+      await user.selectOptions(screen.getByLabelText(/time zone/i), "Asia/Tokyo");
+      await user.type(screen.getByLabelText(/hourly rate/i), "20");
+      await user.click(screen.getByRole("button", { name: /save/i }));
+
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ profile: { name: "Sam", timeZone: "Asia/Tokyo" } }),
+      );
+    });
+
+    it("prefills the saved profile", () => {
+      const withProfile: Settings = { ...saved, profile: { name: "Ana", timeZone: "Europe/Lisbon" } };
+      render(<SettingsForm settings={withProfile} onSave={(s) => ok(s)} />);
+      expect(screen.getByLabelText(/your name/i)).toHaveValue("Ana");
+      expect(screen.getByLabelText(/time zone/i)).toHaveValue("Europe/Lisbon");
+    });
+
+    it("keeps the profile when only the rate is edited", async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn((s: Settings) => ok(s));
+      const withProfile: Settings = { ...saved, profile: { name: "Ana", timeZone: "Europe/Lisbon" } };
+      render(<SettingsForm settings={withProfile} onSave={onSave} />);
+
+      await user.clear(screen.getByLabelText(/hourly rate/i));
+      await user.type(screen.getByLabelText(/hourly rate/i), "30");
+      await user.click(screen.getByRole("button", { name: /save/i }));
+
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ profile: { name: "Ana", timeZone: "Europe/Lisbon" } }),
+      );
+    });
+
+    it("labels the button for first-use setup", () => {
+      render(<SettingsForm settings={null} onSave={(s) => ok(s)} variant="onboarding" />);
+      expect(screen.getByRole("button", { name: "Get started" })).toBeInTheDocument();
+    });
+  });
+
+  describe("marking only the field at fault", () => {
+    const fillAndSave = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.type(screen.getByLabelText(/your name/i), "Sam");
+      await user.click(screen.getByRole("radio", { name: /per month/i }));
+      await user.type(screen.getByLabelText(/monthly income/i), "4000");
+    };
+
+    it("marks hours per day when it is out of range", async () => {
+      const user = userEvent.setup();
+      render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+      await fillAndSave(user);
+      await user.clear(screen.getByLabelText(/hours per day/i));
+      await user.type(screen.getByLabelText(/hours per day/i), "30");
+
+      await user.click(screen.getByRole("button", { name: /save/i }));
+
+      expect(screen.getByLabelText(/hours per day/i)).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByLabelText(/monthly income/i)).not.toHaveAttribute("aria-invalid");
+      expect(screen.getByLabelText(/working days per month/i)).not.toHaveAttribute("aria-invalid");
+    });
+
+    it("marks working days when that is what is wrong", async () => {
+      const user = userEvent.setup();
+      render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+      await fillAndSave(user);
+      await user.clear(screen.getByLabelText(/working days per month/i));
+      await user.type(screen.getByLabelText(/working days per month/i), "40");
+
+      await user.click(screen.getByRole("button", { name: /save/i }));
+
+      expect(screen.getByLabelText(/working days per month/i)).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByLabelText(/hours per day/i)).not.toHaveAttribute("aria-invalid");
+    });
+  });
+
+  it("announces a repeated save again", async () => {
+    const user = userEvent.setup();
+    render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+    await user.type(screen.getByLabelText(/your name/i), "Sam");
+    await user.type(screen.getByLabelText(/hourly rate/i), "20");
+
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    const first = screen.getByText("Settings saved.");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    expect(screen.getByText("Settings saved.")).not.toBe(first);
   });
 });

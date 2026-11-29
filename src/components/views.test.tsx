@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createLocalStorageRepository,
   STORAGE_KEYS,
@@ -8,7 +8,10 @@ import {
 } from "@/lib/repository";
 import type { Decision, Settings } from "@/lib/types";
 import { AppDataProvider } from "./AppDataProvider";
-import { AnalyticsView, DecideView, HistoryView, SettingsView } from "./views";
+import { AppShell } from "./AppShell";
+import { AnalyticsView, DecideView, HistoryView, OnboardingView, SettingsView } from "./views";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
 function memoryStore(initial: Record<string, string> = {}): KeyValueStore {
   const data = new Map(Object.entries(initial));
@@ -23,6 +26,8 @@ const settings: Settings = {
   activeCurrency: "USD",
   rates: { USD: { hourlyRateMinor: 2000, source: { mode: "hourly" } } },
 };
+
+const withProfile: Settings = { ...settings, profile: { name: "Sam", timeZone: "UTC" } };
 
 const decision: Decision = {
   id: "d1",
@@ -118,7 +123,8 @@ describe("SettingsView", () => {
     const store = memoryStore();
     renderWith(store, <SettingsView />);
 
-    await user.type(await screen.findByLabelText(/hourly rate/i), "30");
+    await user.type(await screen.findByLabelText(/your name/i), "Sam");
+    await user.type(screen.getByLabelText(/hourly rate/i), "30");
     await user.click(screen.getByRole("button", { name: /save/i }));
 
     await waitFor(() =>
@@ -126,5 +132,72 @@ describe("SettingsView", () => {
         3000,
       ),
     );
+  });
+});
+
+describe("OnboardingView and AppShell", () => {
+  it("asks a new user for name, time zone and pay before anything else", async () => {
+    renderWith(memoryStore(), <AppShell><p>The page</p></AppShell>);
+
+    expect(await screen.findByRole("heading", { name: /welcome to time-cost/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/your name/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/time zone/i)).toBeInTheDocument();
+    expect(screen.queryByText("The page")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+  });
+
+  it("shows the app once setup is saved, with the derived hourly rate stored", async () => {
+    const user = userEvent.setup();
+    const store = memoryStore();
+    renderWith(store, <AppShell><p>The page</p></AppShell>);
+
+    await user.type(await screen.findByLabelText(/your name/i), "Sam");
+    await user.selectOptions(screen.getByLabelText(/time zone/i), "Asia/Tokyo");
+    await user.click(screen.getByRole("radio", { name: /per month/i }));
+    await user.type(screen.getByLabelText(/monthly income/i), "3500");
+    const days = screen.getByLabelText(/working days per month/i);
+    await user.clear(days);
+    await user.type(days, "21");
+    expect(screen.getByText(/\$20\.83 per hour/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Get started" }));
+
+    expect(await screen.findByText("The page")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    const saved = JSON.parse(store.getItem(STORAGE_KEYS.settings)!);
+    expect(saved.profile).toEqual({ name: "Sam", timeZone: "Asia/Tokyo" });
+    expect(saved.rates.USD.hourlyRateMinor).toBe(2083);
+  });
+
+  it("skips setup for a user who already has a profile", async () => {
+    renderWith(
+      memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(withProfile) }),
+      <AppShell><p>The page</p></AppShell>,
+    );
+    expect(await screen.findByText("The page")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /welcome/i })).not.toBeInTheDocument();
+  });
+
+  it("asks existing users who saved a rate before profiles existed to finish setup", async () => {
+    renderWith(
+      memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) }),
+      <OnboardingView />,
+    );
+    // Their saved rate is kept in the form, so they only add the new details.
+    expect(await screen.findByLabelText(/hourly rate/i)).toHaveValue("20.00");
+  });
+
+  it("greets a returning user by name on the Decide page", async () => {
+    renderWith(
+      memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(withProfile) }),
+      <DecideView />,
+    );
+    expect(await screen.findByText("Hi, Sam.")).toBeInTheDocument();
+  });
+
+  it("keeps a status region in the page once data is ready, with no stale loading text", async () => {
+    renderWith(memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(withProfile) }), <HistoryView />);
+    expect(await screen.findByRole("group", { name: "Decision history" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
   });
 });

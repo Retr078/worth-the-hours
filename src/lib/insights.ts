@@ -1,4 +1,5 @@
 import { summarize, summarizeByTag, type DateRange, type Summary } from "./analytics";
+import { addDays, browserTimeZone, dayKey, dayPartsOf, firstOfMonth, monthKey, startOfDay } from "./calendar";
 import { minorUnitExponent, type Currency } from "./currency";
 import { formatHours } from "./hours";
 import { bucketGranularity } from "./period";
@@ -46,24 +47,38 @@ export interface Bucket {
   savedHours: number;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const dayLabelFormats = new Map<string, Intl.DateTimeFormat>();
+const monthLabelFormats = new Map<string, Intl.DateTimeFormat>();
 
-const dayLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const monthLabel = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" });
+function labelFormat(
+  cache: Map<string, Intl.DateTimeFormat>,
+  options: Intl.DateTimeFormatOptions,
+  timeZone: string,
+): Intl.DateTimeFormat {
+  let format = cache.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", { ...options, timeZone });
+    cache.set(timeZone, format);
+  }
+  return format;
+}
 
 /**
  * Spent and saved per day (short ranges) or per month (long ranges) for one
  * currency. Buckets with no activity are included so the chart has no gaps.
+ * Days and months are the ones in `timeZone`.
  */
 export function timeSeries(
   decisions: readonly Decision[],
   range: DateRange,
   currency: Currency,
+  timeZone: string = browserTimeZone(),
 ): Bucket[] {
-  const daily = bucketGranularity(range) === "day";
-  const keyOf = daily ? dayKey : monthKey;
+  const daily = bucketGranularity(range, timeZone) === "day";
+  const keyOf = (instant: Date) => {
+    const parts = dayPartsOf(instant, timeZone);
+    return daily ? dayKey(parts) : monthKey(parts);
+  };
 
   const buckets = new Map<string, Bucket>();
   const empty = (key: string, label: string): Bucket => ({
@@ -76,20 +91,25 @@ export function timeSeries(
   });
 
   if (daily) {
+    const format = labelFormat(dayLabelFormats, { month: "short", day: "numeric" }, timeZone);
     for (
-      let d = new Date(range.start);
-      d < range.end;
-      d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)
+      let day = dayPartsOf(range.start, timeZone);
+      startOfDay(day, timeZone) < range.end;
+      day = addDays(day, 1)
     ) {
-      buckets.set(dayKey(d), empty(dayKey(d), dayLabel.format(d)));
+      buckets.set(dayKey(day), empty(dayKey(day), format.format(startOfDay(day, timeZone))));
     }
   } else {
+    const format = labelFormat(monthLabelFormats, { month: "short", year: "numeric" }, timeZone);
+    const first = dayPartsOf(range.start, timeZone);
     for (
-      let d = new Date(range.start.getFullYear(), range.start.getMonth(), 1);
-      d < range.end;
-      d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
+      let day = firstOfMonth(first.year, first.month);
+      startOfDay(day, timeZone) < range.end;
+      day = firstOfMonth(day.year, day.month, 1)
     ) {
-      buckets.set(monthKey(d), empty(monthKey(d), monthLabel.format(d)));
+      // Label from mid-month so a zone offset can never show the neighbouring month.
+      const label = format.format(startOfDay({ ...day, day: 15 }, timeZone));
+      buckets.set(monthKey(day), empty(monthKey(day), label));
     }
   }
 

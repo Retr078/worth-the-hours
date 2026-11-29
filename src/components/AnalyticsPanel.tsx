@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { filterByRange } from "@/lib/analytics";
+import { browserTimeZone, dayKey, dayPartsOf } from "@/lib/calendar";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import { formatHours } from "@/lib/hours";
 import {
@@ -40,6 +41,8 @@ interface Props {
   tags: Tag[];
   /** The currency the user last logged in; used until they pick another. */
   defaultCurrency: Currency;
+  /** The zone days are counted in. Defaults to this browser's. */
+  timeZone?: string;
   /** Injectable for tests. Defaults to the current time. */
   now?: Date;
 }
@@ -68,19 +71,48 @@ function StatCard({
   );
 }
 
-export function AnalyticsPanel({ decisions, tags, defaultCurrency, now }: Props) {
+export function AnalyticsPanel({ decisions, tags, defaultCurrency, timeZone, now }: Props) {
   const metricGroup = useId();
-  const [today] = useState(() => now ?? new Date());
+  const zone = timeZone ?? browserTimeZone();
+  const [clock, setClock] = useState(() => new Date());
+  const today = now ?? clock;
+
+  // A tab left open overnight would keep yesterday as "today". When the user
+  // comes back, move on if the calendar day has changed.
+  useEffect(() => {
+    if (now) return;
+    const refresh = () =>
+      setClock((previous) => {
+        const next = new Date();
+        return dayKey(dayPartsOf(next, zone)) === dayKey(dayPartsOf(previous, zone))
+          ? previous
+          : next;
+      });
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [now, zone]);
 
   const [kind, setKind] = useState<Kind>("last30");
-  const months = monthsWithData(decisions);
+  const todayParts = dayPartsOf(today, zone);
+  const months = monthsWithData(decisions, zone);
   const monthOptions = months.length
     ? months
-    : [{ year: today.getFullYear(), month: today.getMonth() }];
-  const years = yearsWithData(decisions);
-  const yearOptions = years.length ? years : [today.getFullYear()];
-  const [month, setMonth] = useState(() => monthValue(monthOptions[0]));
-  const [year, setYear] = useState(() => String(yearOptions[0]));
+    : [{ year: todayParts.year, month: todayParts.month }];
+  const years = yearsWithData(decisions, zone);
+  const yearOptions = years.length ? years : [todayParts.year];
+  const [chosenMonth, setMonth] = useState(() => monthValue(monthOptions[0]));
+  const [chosenYear, setYear] = useState(() => String(yearOptions[0]));
+  // If the chosen month or year no longer has data, fall back to the newest.
+  const month = monthOptions.some((m) => monthValue(m) === chosenMonth)
+    ? chosenMonth
+    : monthValue(monthOptions[0]);
+  const year = yearOptions.some((y) => String(y) === chosenYear)
+    ? chosenYear
+    : String(yearOptions[0]);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [metric, setMetric] = useState<Metric>("money");
@@ -113,7 +145,7 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, now }: Props)
     }
   })();
 
-  const range = periodRange(period, today, decisions);
+  const range = periodRange(period, today, decisions, zone);
   const waitingForDates = kind === "custom" && (!from || !to);
   const inRange = range.ok ? filterByRange(decisions, range.value) : [];
   const scoped = inRange.filter((d) => d.currency === currency);
@@ -275,7 +307,7 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, now }: Props)
 
   const summary = summaryFor(scoped, currency);
   const facts = highlights(scoped, tags, currency);
-  const timeRows = timeChartRows(timeSeries(scoped, range.value, currency), metric, currency);
+  const timeRows = timeChartRows(timeSeries(scoped, range.value, currency, zone), metric, currency);
   const tagRows = tagChartRows(scoped, tags, metric, currency);
 
   return (

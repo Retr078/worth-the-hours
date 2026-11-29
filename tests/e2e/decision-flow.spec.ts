@@ -1,20 +1,22 @@
 import { expect, test } from "@playwright/test";
+import { seed, SETTINGS, TAGS } from "./support/seed";
 
-test("a new user sets a rate, decides on two purchases and finds them in history and analytics", async ({
+test("a new user completes setup, decides on two purchases and finds them in history and analytics", async ({
   page,
 }) => {
-  // Without a rate the Decide page points the user to Settings.
+  // First use: setup comes before anything else, and the app is hidden until it is done.
   await page.goto("/");
-  await page.getByRole("link", { name: "Go to Settings" }).click();
-  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { name: "Welcome to Time-Cost" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
 
+  await page.getByLabel("Your name").fill("Sam");
+  await page.getByLabel("Time zone").selectOption("UTC");
   await page.getByLabel(/hourly rate/i).fill("20");
-  await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
+  await page.getByRole("button", { name: "Get started" }).click();
+  await expect(page.getByText("Hi, Sam.")).toBeVisible();
 
   // Skip headphones: the preview shows the hours before anything is saved.
   const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("link", { name: "Decide" }).click();
   await page.getByLabel("What is it?").fill("Headphones");
   await page.getByLabel(/^Price/).fill("100");
   await expect(page.getByText("5h of work")).toBeVisible();
@@ -49,11 +51,7 @@ test("a new user sets a rate, decides on two purchases and finds them in history
 });
 
 test("rejects a price that is not a number and points at the price field", async ({ page }) => {
-  await page.goto("/settings");
-  await page.getByLabel(/hourly rate/i).fill("20");
-  await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
-
+  await seed(page, { settings: SETTINGS, tags: TAGS });
   await page.goto("/");
   await page.getByLabel("What is it?").fill("Lunch");
   await page.getByLabel(/^Price/).fill("abc");

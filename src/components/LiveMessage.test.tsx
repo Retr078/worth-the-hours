@@ -31,4 +31,27 @@ describe("LiveMessage", () => {
     );
     expect(screen.getByRole("alert")).toHaveAttribute("id", "price-error");
   });
+
+  it("re-creates the text when the nonce changes, so a repeat is announced again", () => {
+    const { rerender } = render(
+      <LiveMessage kind="status" nonce={1}>
+        Saved.
+      </LiveMessage>,
+    );
+    const first = screen.getByText("Saved.");
+
+    rerender(
+      <LiveMessage kind="status" nonce={1}>
+        Saved.
+      </LiveMessage>,
+    );
+    expect(screen.getByText("Saved.")).toBe(first);
+
+    rerender(
+      <LiveMessage kind="status" nonce={2}>
+        Saved.
+      </LiveMessage>,
+    );
+    expect(screen.getByText("Saved.")).not.toBe(first);
+  });
 });

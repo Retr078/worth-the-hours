@@ -18,16 +18,26 @@ type Currency = "USD" | "EUR";
 export interface SeedSettings {
   activeCurrency: Currency;
   rates: Partial<Record<Currency, { hourlyRateMinor: number; source: { mode: "hourly" } }>>;
+  profile?: { name: string; timeZone: string };
 }
 
-/** $20/hour in USD and €15/hour in EUR, with USD selected. */
+/**
+ * $20/hour in USD and €15/hour in EUR, with USD selected, for a user who has
+ * finished first-use setup. The zone is UTC so date maths in tests is exact.
+ */
 export const SETTINGS: SeedSettings = {
   activeCurrency: "USD",
   rates: {
     USD: { hourlyRateMinor: 2000, source: { mode: "hourly" } },
     EUR: { hourlyRateMinor: 1500, source: { mode: "hourly" } },
   },
+  profile: { name: "Sam", timeZone: "UTC" },
 };
+
+/** The calendar date, as "YYYY-MM-DD" in UTC, `daysAgo` days before now. */
+export function utcDay(daysAgo = 0): string {
+  return new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+}
 
 export interface SeedDecision {
   id: string;

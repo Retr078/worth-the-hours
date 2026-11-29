@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatHours } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
@@ -12,20 +12,46 @@ interface Props {
   tags: Tag[];
   /** Returns the outcome so the list only announces deletions that worked. */
   onDelete: (id: string) => Result<void>;
+  /** The zone dates are shown in. Defaults to this browser's. */
+  timeZone?: string;
 }
 
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
-export function HistoryList({ decisions, tags, onDelete }: Props) {
+export function HistoryList({ decisions, tags, onDelete, timeZone }: Props) {
   const [pendingId, setPendingId] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState({ id: 0, text: "" });
   const regionRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
+  /** Where focus goes once the deleted row is gone: a row id, or the list itself. */
+  const focusAfterDelete = useRef<string | "region" | null>(null);
+
+  const dateFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone,
+      }),
+    [timeZone],
+  );
+
+  const deleteButtonFor = useCallback(
+    (id: string): HTMLButtonElement | undefined =>
+      Array.from(
+        regionRef.current?.querySelectorAll<HTMLButtonElement>("[data-delete-id]") ?? [],
+      ).find((button) => button.dataset.deleteId === id),
+    [],
+  );
+
+  // Runs once the list has re-rendered without the deleted row and the
+  // confirm question is closed.
+  useEffect(() => {
+    const target = focusAfterDelete.current;
+    if (target === null) return;
+    focusAfterDelete.current = null;
+    if (target === "region") regionRef.current?.focus();
+    else (deleteButtonFor(target) ?? regionRef.current)?.focus();
+  }, [decisions, pendingId, deleteButtonFor]);
 
   // Moving focus onto the safe choice means a stray Enter never deletes.
   useEffect(() => {
@@ -43,18 +69,22 @@ export function HistoryList({ decisions, tags, onDelete }: Props) {
 
   const cancel = (id: string) => {
     setPendingId(null);
-    deleteButtons.current.get(id)?.focus();
+    deleteButtonFor(id)?.focus();
   };
 
   const confirm = (decision: Decision) => {
+    // Keep the user's place: focus the next row, or the one before it, or the list.
+    const index = newestFirst.findIndex((d) => d.id === decision.id);
+    const neighbour = newestFirst[index + 1] ?? newestFirst[index - 1];
+
+    focusAfterDelete.current = neighbour?.id ?? "region";
     const result = onDelete(decision.id);
     setPendingId(null);
     if (result.ok) {
-      setAnnouncement(`Deleted “${decision.title}”.`);
-      // The deleted row is about to disappear, so focus has to land somewhere stable.
-      regionRef.current?.focus();
+      setAnnouncement((previous) => ({ id: previous.id + 1, text: `Deleted “${decision.title}”.` }));
     } else {
-      deleteButtons.current.get(decision.id)?.focus();
+      focusAfterDelete.current = null;
+      deleteButtonFor(decision.id)?.focus();
     }
   };
 
@@ -67,7 +97,7 @@ export function HistoryList({ decisions, tags, onDelete }: Props) {
       className="space-y-3 outline-none"
     >
       <div role="status" className="sr-only">
-        {announcement}
+        {announcement.text ? <span key={announcement.id}>{announcement.text}</span> : null}
       </div>
 
       {decisions.length === 0 ? (
@@ -115,10 +145,7 @@ export function HistoryList({ decisions, tags, onDelete }: Props) {
                       className={secondaryButton}
                       aria-label={`Delete ${decision.title}`}
                       aria-expanded={confirming}
-                      ref={(node) => {
-                        if (node) deleteButtons.current.set(decision.id, node);
-                        else deleteButtons.current.delete(decision.id);
-                      }}
+                      data-delete-id={decision.id}
                       onClick={() => setPendingId(decision.id)}
                     >
                       Delete

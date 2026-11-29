@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Currency } from "@/lib/currency";
@@ -258,6 +258,47 @@ describe("DecisionForm", () => {
       setup();
       expect(screen.getByRole("alert")).toBeEmptyDOMElement();
       expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
+  });
+
+  describe("small usability details", () => {
+    it("clears the typed price when the currency changes", async () => {
+      const eurSettings: Settings = {
+        activeCurrency: "EUR",
+        rates: { EUR: { hourlyRateMinor: 1500, source: { mode: "hourly" } } },
+      };
+      const { user } = setup({ settings: eurSettings });
+      await user.type(screen.getByLabelText(/price/i), "1500");
+
+      await user.selectOptions(screen.getByLabelText("Currency", { exact: true }), "USD");
+
+      expect(screen.getByLabelText(/price/i)).toHaveValue("");
+    });
+
+    it("links the hours preview to the price field instead of announcing every keystroke", async () => {
+      const { user } = setup();
+      await user.type(screen.getByLabelText(/price/i), "100");
+
+      expect(screen.getByLabelText(/price/i)).toHaveAccessibleDescription(/5h of work/);
+      expect(document.querySelector("[aria-live]")).toBeNull();
+    });
+
+    it("says what the Buy and Skip buttons record", () => {
+      setup();
+      expect(screen.getByText(/buy records what you spend/i)).toBeInTheDocument();
+    });
+
+    it("announces the same error again when it repeats", async () => {
+      const { user } = setup({ onRecord: () => fail("Choose a tag") });
+      await user.type(screen.getByLabelText(/what is it/i), "Lunch");
+      await user.type(screen.getByLabelText(/price/i), "12");
+
+      await user.click(screen.getByRole("button", { name: /buy/i }));
+      const message = () => within(screen.getByRole("alert")).getByText("Choose a tag");
+      const first = message();
+      await user.click(screen.getByRole("button", { name: /buy/i }));
+
+      expect(message()).not.toBe(first);
     });
   });
 });

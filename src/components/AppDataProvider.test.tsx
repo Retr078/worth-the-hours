@@ -229,4 +229,91 @@ describe("AppDataProvider", () => {
 
     expect(decision).toMatchObject({ ok: true, value: { hoursCost: 0.5 } });
   });
+
+  describe("staying in step with storage", () => {
+    const seeded = () => memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
+    const decisionRow = (id: string, title: string) => ({
+      id,
+      title,
+      priceMinor: 1000,
+      currency: "USD",
+      tagId: "t1",
+      outcome: "buy",
+      hourlyRateAtDecisionMinor: 2000,
+      hoursCost: 0.5,
+      createdAt: "2026-06-15T12:00:00.000Z",
+    });
+
+    it("keeps changes made elsewhere when this tab records a decision", async () => {
+      const store = seeded();
+      const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      const tagId = result.current.tags[0].id;
+
+      // Another tab saved a decision after this one loaded.
+      store.setItem(STORAGE_KEYS.decisions, JSON.stringify([decisionRow("other-tab", "From tab A")]));
+
+      act(() => {
+        result.current.recordDecision({
+          title: "Mine",
+          priceMinor: 2000,
+          currency: "USD",
+          tagId,
+          outcome: "skip",
+        });
+      });
+
+      expect(result.current.decisions.map((d) => d.title).sort()).toEqual(["From tab A", "Mine"]);
+    });
+
+    it("shows what storage really holds after a delete", async () => {
+      const store = memoryStore({
+        [STORAGE_KEYS.settings]: JSON.stringify(settings),
+        [STORAGE_KEYS.decisions]: JSON.stringify([decisionRow("a", "A"), decisionRow("b", "B")]),
+      });
+      const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+      await waitFor(() => expect(result.current.decisions).toHaveLength(2));
+
+      store.setItem(
+        STORAGE_KEYS.decisions,
+        JSON.stringify([decisionRow("a", "A"), decisionRow("b", "B"), decisionRow("c", "C")]),
+      );
+      act(() => {
+        result.current.deleteDecision("a");
+      });
+
+      expect(result.current.decisions.map((d) => d.id).sort()).toEqual(["b", "c"]);
+    });
+
+    it("reloads when another tab changes the saved data", async () => {
+      const store = seeded();
+      const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      expect(result.current.decisions).toEqual([]);
+
+      store.setItem(STORAGE_KEYS.decisions, JSON.stringify([decisionRow("x", "Elsewhere")]));
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEYS.decisions }));
+      });
+
+      expect(result.current.decisions.map((d) => d.title)).toEqual(["Elsewhere"]);
+    });
+
+    it("reloads when the whole store is cleared, and ignores unrelated keys", async () => {
+      const store = seeded();
+      const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      const before = result.current;
+
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key: "something-else" }));
+      });
+      expect(result.current).toBe(before);
+
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key: null }));
+      });
+      expect(result.current).not.toBe(before);
+    });
+  });
 });

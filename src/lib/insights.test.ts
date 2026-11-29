@@ -7,6 +7,7 @@ import {
   timeChartRows,
   timeSeries,
 } from "./insights";
+import { periodRange } from "./period";
 import type { Decision, Tag } from "./types";
 
 let seq = 0;
@@ -259,5 +260,53 @@ describe("highlights", () => {
     const copy = [...input];
     expect(highlights(input, tags, "USD").longestSkipStreak).toBe(2);
     expect(input).toEqual(copy);
+  });
+});
+
+describe("timeSeries in a chosen time zone", () => {
+  const NY = "America/New_York";
+
+  it("puts a late-evening purchase on the day it happened in that zone", () => {
+    // 02:30 UTC on 16 June is 22:30 on 15 June in New York.
+    const range = periodRange({ kind: "custom", from: "2026-06-14", to: "2026-06-16" }, new Date("2026-06-16T12:00:00Z"), [], NY);
+    if (!range.ok) throw new Error(range.error);
+
+    const buckets = timeSeries(
+      [decision({ createdAt: "2026-06-16T02:30:00.000Z", priceMinor: 700 })],
+      range.value,
+      "USD",
+      NY,
+    );
+
+    expect(buckets.map((b) => b.key)).toEqual(["2026-06-14", "2026-06-15", "2026-06-16"]);
+    expect(buckets.find((b) => b.key === "2026-06-15")?.spentMinor).toBe(700);
+    expect(buckets.find((b) => b.key === "2026-06-16")?.spentMinor).toBe(0);
+  });
+
+  it("has exactly one bucket per calendar day across a daylight-saving change", () => {
+    const range = periodRange({ kind: "month", year: 2026, month: 2 }, new Date("2026-03-20T12:00:00Z"), [], NY);
+    if (!range.ok) throw new Error(range.error);
+    const buckets = timeSeries([], range.value, "USD", NY);
+    expect(buckets).toHaveLength(31);
+    expect(new Set(buckets.map((b) => b.key)).size).toBe(31);
+  });
+
+  it("labels each day with its own date in that zone", () => {
+    const range = periodRange({ kind: "custom", from: "2026-06-15", to: "2026-06-16" }, new Date("2026-06-16T12:00:00Z"), [], "Asia/Tokyo");
+    if (!range.ok) throw new Error(range.error);
+    expect(timeSeries([], range.value, "USD", "Asia/Tokyo").map((b) => b.label)).toEqual([
+      "Jun 15",
+      "Jun 16",
+    ]);
+  });
+
+  it("groups long ranges by month, one bucket per month, labelled correctly", () => {
+    const range = periodRange({ kind: "year", year: 2026 }, new Date("2026-06-16T12:00:00Z"), [], NY);
+    if (!range.ok) throw new Error(range.error);
+    const buckets = timeSeries([], range.value, "USD", NY);
+    expect(buckets.map((b) => b.label)).toEqual([
+      "Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026",
+      "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026",
+    ]);
   });
 });

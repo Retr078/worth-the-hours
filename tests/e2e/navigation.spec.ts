@@ -71,12 +71,15 @@ test.describe("mobile", () => {
     }
   });
 
-  test("keeps the tab bar from covering the last control on the page", async ({ page }) => {
+  test("lets the page scroll far enough that the tab bar never covers the last control", async ({ page }) => {
     await page.goto("/");
-    const buy = page.getByRole("button", { name: "Buy" });
-    await buy.scrollIntoViewIfNeeded();
+    const skip = page.getByRole("button", { name: "Skip" });
+    await expect(skip).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+
     const tabBox = await page.getByRole("navigation", { name: "Tab bar" }).boundingBox();
-    const buyBox = await buy.boundingBox();
-    expect(buyBox!.y + buyBox!.height).toBeLessThanOrEqual(tabBox!.y);
+    const hint = page.getByText(/buy records what you spend/i);
+    const hintBox = await hint.boundingBox();
+    expect(hintBox!.y + hintBox!.height).toBeLessThanOrEqual(tabBox!.y);
   });
 });

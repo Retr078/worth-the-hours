@@ -13,7 +13,7 @@ import {
 } from "recharts";
 import type { Currency } from "@/lib/currency";
 import { formatMetric, type Metric, type TagRow, type TimeRow } from "@/lib/insights";
-import { useChartTheme, type ChartTheme } from "./chart-theme";
+import { useChartTheme, usePrefersReducedMotion, type ChartTheme } from "./chart-theme";
 
 interface BaseProps {
   metric: Metric;
@@ -118,6 +118,7 @@ function DataTable({
 /** Spent and saved for each tag, as horizontal bars. */
 export function TagChart({ rows, metric, currency }: BaseProps & { rows: TagRow[] }) {
   const theme = useChartTheme();
+  const animate = !usePrefersReducedMotion();
   const titleId = useId();
   const parts = sharedChartParts(theme, { metric, currency });
   const height = Math.max(200, rows.length * 60 + 72);
@@ -159,8 +160,8 @@ export function TagChart({ rows, metric, currency }: BaseProps & { rows: TagRow[
             />
             {parts.tooltip}
             {parts.legend}
-            <Bar dataKey="saved" name="Saved" fill={theme.saved} radius={[0, 4, 4, 0]} barSize={14} />
-            <Bar dataKey="spent" name="Spent" fill={theme.spent} radius={[0, 4, 4, 0]} barSize={14} />
+            <Bar isAnimationActive={animate} dataKey="saved" name="Saved" fill={theme.saved} radius={[0, 4, 4, 0]} barSize={14} />
+            <Bar isAnimationActive={animate} dataKey="spent" name="Spent" fill={theme.spent} radius={[0, 4, 4, 0]} barSize={14} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -178,6 +179,7 @@ export function TagChart({ rows, metric, currency }: BaseProps & { rows: TagRow[
 /** Spent and saved per day or month, as columns. */
 export function TimeChart({ rows, metric, currency }: BaseProps & { rows: TimeRow[] }) {
   const theme = useChartTheme();
+  const animate = !usePrefersReducedMotion();
   const titleId = useId();
   const parts = sharedChartParts(theme, { metric, currency });
 
@@ -218,8 +220,8 @@ export function TimeChart({ rows, metric, currency }: BaseProps & { rows: TimeRo
             />
             {parts.tooltip}
             {parts.legend}
-            <Bar dataKey="saved" name="Saved" fill={theme.saved} radius={[4, 4, 0, 0]} maxBarSize={14} />
-            <Bar dataKey="spent" name="Spent" fill={theme.spent} radius={[4, 4, 0, 0]} maxBarSize={14} />
+            <Bar isAnimationActive={animate} dataKey="saved" name="Saved" fill={theme.saved} radius={[4, 4, 0, 0]} maxBarSize={14} />
+            <Bar isAnimationActive={animate} dataKey="spent" name="Spent" fill={theme.spent} radius={[4, 4, 0, 0]} maxBarSize={14} />
           </BarChart>
         </ResponsiveContainer>
       </div>

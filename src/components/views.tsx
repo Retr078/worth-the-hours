@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { useAppData } from "./AppDataProvider";
 import { DecisionForm } from "./DecisionForm";
+import { timeZoneFor } from "@/lib/settings";
 import { HistoryList } from "./HistoryList";
 import { SettingsForm } from "./SettingsForm";
 import { LiveMessage } from "./LiveMessage";
@@ -14,7 +15,8 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
     <div className="space-y-5">
       <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
       <LiveMessage kind="error">{status === "ready" ? loadError : null}</LiveMessage>
-      {status === "loading" ? <p role="status">Loading…</p> : children}
+      <div role="status">{status === "loading" ? "Loading…" : null}</div>
+      {status === "ready" && children}
     </div>
   );
 }
@@ -23,6 +25,9 @@ export function DecideView() {
   const { settings, tags, recordDecision, addTag, setActiveCurrency } = useAppData();
   return (
     <Page title="Is it worth the hours?">
+      {settings?.profile && (
+        <p className="text-zinc-600 dark:text-zinc-400">Hi, {settings.profile.name}.</p>
+      )}
       <DecisionForm
         settings={settings}
         tags={tags}
@@ -35,7 +40,7 @@ export function DecideView() {
 }
 
 export function HistoryView() {
-  const { decisions, tags, deleteDecision } = useAppData();
+  const { decisions, tags, settings, deleteDecision } = useAppData();
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleDelete = (id: string) => {
@@ -47,7 +52,12 @@ export function HistoryView() {
   return (
     <Page title="History">
       <LiveMessage kind="error">{deleteError}</LiveMessage>
-      <HistoryList decisions={decisions} tags={tags} onDelete={handleDelete} />
+      <HistoryList
+        decisions={decisions}
+        tags={tags}
+        onDelete={handleDelete}
+        timeZone={timeZoneFor(settings)}
+      />
     </Page>
   );
 }
@@ -60,6 +70,7 @@ export function AnalyticsView() {
         decisions={decisions}
         tags={tags}
         defaultCurrency={settings?.activeCurrency ?? "USD"}
+        timeZone={timeZoneFor(settings)}
       />
     </Page>
   );
@@ -70,6 +81,21 @@ export function SettingsView() {
   return (
     <Page title="Settings">
       <SettingsForm settings={settings} onSave={saveSettings} />
+    </Page>
+  );
+}
+
+/** First-use setup: name, time zone and pay, from which the hourly rate is worked out. */
+export function OnboardingView() {
+  const { settings, saveSettings } = useAppData();
+  return (
+    <Page title="Welcome to Time-Cost">
+      <p>
+        Time-Cost shows what a purchase costs in hours of your work. To start, tell us your
+        name, where you are, and what you earn. Enter an hourly rate, or your monthly income
+        and we will work out the hourly rate for you.
+      </p>
+      <SettingsForm settings={settings} onSave={saveSettings} variant="onboarding" />
     </Page>
   );
 }

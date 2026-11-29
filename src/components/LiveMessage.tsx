@@ -7,6 +7,11 @@ interface Props {
   id?: string;
   /** Extra classes for the always-present wrapper (for example grid spans). */
   className?: string;
+  /**
+   * Changes whenever a new message is shown. The text is re-created, so a
+   * message identical to the last one is announced again.
+   */
+  nonce?: number | string;
   /** The message text. Leave empty to show nothing. */
   children?: ReactNode;
 }
@@ -16,7 +21,7 @@ interface Props {
  * announce changes inside a region that already exists, so the wrapper stays
  * mounted and only its text comes and goes.
  */
-export function LiveMessage({ kind, id, className = "", children }: Props) {
+export function LiveMessage({ kind, id, className = "", nonce, children }: Props) {
   const isError = kind === "error";
   return (
     <div
@@ -24,7 +29,11 @@ export function LiveMessage({ kind, id, className = "", children }: Props) {
       role={isError ? "alert" : "status"}
       className={`empty:m-0 ${className}`.trim()}
     >
-      {children ? <p className={isError ? errorClass : successClass}>{children}</p> : null}
+      {children ? (
+        <p key={nonce} className={isError ? errorClass : successClass}>
+          {children}
+        </p>
+      ) : null}
     </div>
   );
 }

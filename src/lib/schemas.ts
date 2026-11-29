@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidTimeZone } from "./calendar";
 import { CURRENCIES } from "./currency";
 
 export const currencySchema = z.enum(CURRENCIES);
@@ -44,8 +45,16 @@ export const rateConfigSchema = z.object({
   source: rateSourceSchema,
 });
 
+/** Who the user is and where their days begin and end. */
+export const profileSchema = z.object({
+  name: z.string().trim().min(1, "Enter your name.").max(60, "Use 60 characters or fewer for your name."),
+  timeZone: z.string().refine(isValidTimeZone, "Choose a valid time zone."),
+});
+
 /** One rate per currency, since rates are never converted between currencies. */
 export const settingsSchema = z.object({
   activeCurrency: currencySchema,
   rates: z.partialRecord(currencySchema, rateConfigSchema),
+  /** Missing until the user completes first-use setup. */
+  profile: profileSchema.optional(),
 });

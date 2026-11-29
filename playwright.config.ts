@@ -26,7 +26,8 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npm run start -- --port ${PORT}`,
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    // Always start a fresh build, so the suite never runs against a stale server.
+    reuseExistingServer: false,
     timeout: 180_000,
   },
 });

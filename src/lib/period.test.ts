@@ -6,6 +6,7 @@ import {
   yearsWithData,
   type Period,
 } from "./period";
+import { addDays } from "./calendar";
 import type { Decision } from "./types";
 
 const now = new Date(2026, 5, 15, 18, 30); // 15 June 2026
@@ -147,5 +148,87 @@ describe("bucketGranularity", () => {
     expect(bucketGranularity({ start: new Date(2026, 0, 1), end: new Date(2027, 0, 1) })).toBe(
       "month",
     );
+  });
+});
+
+describe("periods in a chosen time zone", () => {
+  const NY = "America/New_York";
+  const instant = (iso: string) => new Date(iso);
+
+  it("starts and ends the last-7-days window at midnight in that zone", () => {
+    // 03:00 UTC on 16 June is still the evening of 15 June in New York.
+    const range = periodRange({ kind: "last", days: 7 }, instant("2026-06-16T03:00:00Z"), [], NY);
+    expect(range.ok && range.value.start.toISOString()).toBe("2026-06-09T04:00:00.000Z");
+    expect(range.ok && range.value.end.toISOString()).toBe("2026-06-16T04:00:00.000Z");
+  });
+
+  it("gives the same moment a different day in a zone ahead of UTC", () => {
+    // 23:30 UTC on 15 June is already 08:30 on 16 June in Tokyo.
+    const range = periodRange({ kind: "last", days: 7 }, instant("2026-06-15T23:30:00Z"), [], "Asia/Tokyo");
+    expect(range.ok && range.value.start.toISOString()).toBe("2026-06-09T15:00:00.000Z");
+    expect(range.ok && range.value.end.toISOString()).toBe("2026-06-16T15:00:00.000Z");
+  });
+
+  it("uses the real month length, so February follows the leap year", () => {
+    const days = (year: number) => {
+      const range = periodRange({ kind: "month", year, month: 1 }, now, [], "UTC");
+      return range.ok ? (range.value.end.getTime() - range.value.start.getTime()) / 86_400_000 : -1;
+    };
+    expect(days(2024)).toBe(29);
+    expect(days(2026)).toBe(28);
+  });
+
+  it("counts a custom range inclusively in that zone", () => {
+    const range = periodRange({ kind: "custom", from: "2026-06-10", to: "2026-06-10" }, now, [], NY);
+    expect(range.ok && range.value.start.toISOString()).toBe("2026-06-10T04:00:00.000Z");
+    expect(range.ok && range.value.end.toISOString()).toBe("2026-06-11T04:00:00.000Z");
+  });
+
+  it("rejects a custom date that is not on the calendar", () => {
+    const range = periodRange({ kind: "custom", from: "2026-02-30", to: "2026-03-05" }, now, [], NY);
+    expect(range.ok).toBe(false);
+  });
+
+  it("lists months and years by the zone's calendar, not the browser's", () => {
+    // 01:00 UTC on 1 July is still June in New York.
+    const late = [decision(new Date("2026-07-01T01:00:00Z"))];
+    expect(monthsWithData(late, NY)).toEqual([{ year: 2026, month: 5 }]);
+    expect(monthsWithData(late, "UTC")).toEqual([{ year: 2026, month: 6 }]);
+    const newYear = [decision(new Date("2027-01-01T03:00:00Z"))];
+    expect(yearsWithData(newYear, NY)).toEqual([2026]);
+    expect(yearsWithData(newYear, "UTC")).toEqual([2027]);
+  });
+});
+
+describe("bucketGranularity around the 62-day limit", () => {
+  const NY = "America/New_York";
+  const rangeOfDays = (start: { year: number; month: number; day: number }, days: number) => {
+    const r = periodRange(
+      {
+        kind: "custom",
+        from: `${start.year}-${String(start.month + 1).padStart(2, "0")}-${String(start.day).padStart(2, "0")}`,
+        to: (() => {
+          const end = addDays(start, days - 1);
+          return `${end.year}-${String(end.month + 1).padStart(2, "0")}-${String(end.day).padStart(2, "0")}`;
+        })(),
+      },
+      now,
+      [],
+      NY,
+    );
+    if (!r.ok) throw new Error(r.error);
+    return r.value;
+  };
+
+  it("keeps exactly 62 days daily and switches to monthly at 63, whatever the season", () => {
+    // Winter ranges, spring-forward ranges and fall-back ranges all behave the same.
+    for (const start of [
+      { year: 2026, month: 0, day: 5 },
+      { year: 2026, month: 2, day: 1 }, // contains the 8 March spring-forward
+      { year: 2026, month: 9, day: 20 }, // contains the 1 November fall-back
+    ]) {
+      expect(bucketGranularity(rangeOfDays(start, 62), NY), JSON.stringify(start)).toBe("day");
+      expect(bucketGranularity(rangeOfDays(start, 63), NY), JSON.stringify(start)).toBe("month");
+    }
   });
 });

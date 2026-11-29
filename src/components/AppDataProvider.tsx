@@ -12,6 +12,7 @@ import {
 import { buildDecision, type DecisionInput } from "@/lib/decision";
 import {
   createLocalStorageRepository,
+  STORAGE_KEYS,
   type Repository,
 } from "@/lib/repository";
 import type { Currency } from "@/lib/currency";
@@ -102,6 +103,20 @@ export function AppDataProvider({
     setData(load(repoRef.current));
   }, [repository]);
 
+  // Another tab can change the saved data; stay in step with it.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      const repo = repoRef.current;
+      if (!repo) return;
+      const ours = Object.values<string>(STORAGE_KEYS);
+      // A null key means the whole store was cleared.
+      if (event.key !== null && !ours.includes(event.key)) return;
+      setData(load(repo));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   // Actions read storage when called instead of capturing render-time state,
   // so they keep one identity for the life of the provider.
   const actions = useMemo<AppActions>(() => {
@@ -114,7 +129,9 @@ export function AppDataProvider({
       const repo = repoRef.current;
       if (!repo) return fail(NOT_READY);
       const saved = repo.saveSettings(settings);
-      if (saved.ok) setData((prev) => ({ ...prev, settings: saved.value }));
+      // Re-read storage rather than patching state, so a change made in
+      // another tab is never overwritten by a stale copy.
+      if (saved.ok) setData(load(repo));
       return saved;
     };
 
@@ -131,7 +148,7 @@ export function AppDataProvider({
         const repo = repoRef.current;
         if (!repo) return fail(NOT_READY);
         const added = repo.addTag(name);
-        if (added.ok) setData((prev) => ({ ...prev, tags: [...prev.tags, added.value] }));
+        if (added.ok) setData(load(repo));
         return added;
       },
 
@@ -141,9 +158,7 @@ export function AppDataProvider({
         const built = buildDecision(input, currentSettings(repo), new Date(), newId());
         if (!built.ok) return built;
         const saved = repo.saveDecision(built.value);
-        if (saved.ok) {
-          setData((prev) => ({ ...prev, decisions: [...prev.decisions, saved.value] }));
-        }
+        if (saved.ok) setData(load(repo));
         return saved;
       },
 
@@ -151,12 +166,7 @@ export function AppDataProvider({
         const repo = repoRef.current;
         if (!repo) return fail(NOT_READY);
         const deleted = repo.deleteDecision(id);
-        if (deleted.ok) {
-          setData((prev) => ({
-            ...prev,
-            decisions: prev.decisions.filter((d) => d.id !== id),
-          }));
-        }
+        if (deleted.ok) setData(load(repo));
         return deleted;
       },
     };

@@ -12,12 +12,13 @@ export interface ChartTheme {
 
 /**
  * Categorical slots 1 and 2 of the reference palette, validated for colour-blind
- * separation and normal-vision distance against each surface. Light orange is
- * 2.88:1 on white, so every chart also ships a legend and a data table.
+ * separation and normal-vision distance against each surface. The light orange is
+ * darkened to reach 3:1 on white (WCAG 1.4.11); every chart still ships a legend
+ * and a data table, so colour is never the only way to read it.
  */
 const LIGHT: ChartTheme = {
   saved: "#257de0",
-  spent: "#f47230",
+  spent: "#d9500f",
   grid: "#e4e4e7",
   text: "#52525b",
   surface: "#ffffff",
@@ -46,4 +47,20 @@ const isDark = () => canMatch() && window.matchMedia(QUERY).matches;
 /** Chart colours for the current light or dark mode. Light on the server. */
 export function useChartTheme(): ChartTheme {
   return useSyncExternalStore(subscribe, isDark, () => false) ? DARK : LIGHT;
+}
+
+const MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeMotion(onChange: () => void): () => void {
+  if (!canMatch()) return () => {};
+  const media = window.matchMedia(MOTION_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+const prefersReducedMotion = () => canMatch() && window.matchMedia(MOTION_QUERY).matches;
+
+/** True when the user asked the system for less motion. Animation is on by default. */
+export function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeMotion, prefersReducedMotion, () => false);
 }
