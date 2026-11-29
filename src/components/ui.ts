@@ -16,7 +16,7 @@ const buttonBase =
 
 export const primaryButton = `${buttonBase} bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300`;
 
-export const successButton = `${buttonBase} bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500`;
+export const successButton = `${buttonBase} bg-emerald-700 text-white hover:bg-emerald-800`;
 
 export const secondaryButton = `${buttonBase} border border-zinc-300 bg-transparent text-zinc-900 hover:bg-zinc-100 dark:border-zinc-600 dark:text-zinc-100 dark:hover:bg-zinc-800`;
 

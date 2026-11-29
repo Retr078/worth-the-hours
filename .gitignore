@@ -29,3 +29,8 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
