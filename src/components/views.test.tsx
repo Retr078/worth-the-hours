@@ -78,6 +78,7 @@ describe("HistoryView", () => {
 
     expect(await screen.findByText("Lunch")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /delete lunch/i }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete" }));
 
     expect(await screen.findByText(/no decisions yet/i)).toBeInTheDocument();
     expect(JSON.parse(store.getItem(STORAGE_KEYS.decisions)!)).toEqual([]);
@@ -85,7 +86,8 @@ describe("HistoryView", () => {
 
   it("shows a visible error when saved data cannot be read", async () => {
     renderWith(memoryStore({ [STORAGE_KEYS.decisions]: "{broken" }), <HistoryView />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be read/i);
+    const message = await screen.findByText(/could not be read/i);
+    expect(message.closest('[role="alert"]')).not.toBeNull();
   });
 });
 
@@ -105,7 +107,8 @@ describe("AnalyticsView", () => {
 
   it("shows a visible error when saved data cannot be read", async () => {
     renderWith(memoryStore({ [STORAGE_KEYS.decisions]: "{broken" }), <AnalyticsView />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be read/i);
+    const message = await screen.findByText(/could not be read/i);
+    expect(message.closest('[role="alert"]')).not.toBeNull();
   });
 });
 

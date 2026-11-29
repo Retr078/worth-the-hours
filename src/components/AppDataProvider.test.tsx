@@ -183,4 +183,50 @@ describe("AppDataProvider", () => {
       console.error = spy;
     }
   });
+
+  it("keeps the same action functions across data changes", async () => {
+    const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const before = result.current;
+
+    act(() => {
+      expect(result.current.addTag("Travel").ok).toBe(true);
+    });
+
+    expect(result.current.tags).not.toBe(before.tags);
+    expect(result.current.addTag).toBe(before.addTag);
+    expect(result.current.recordDecision).toBe(before.recordDecision);
+    expect(result.current.deleteDecision).toBe(before.deleteDecision);
+    expect(result.current.setActiveCurrency).toBe(before.setActiveCurrency);
+    expect(result.current.saveSettings).toBe(before.saveSettings);
+  });
+
+  it("uses the latest saved rate even from an action captured earlier", async () => {
+    const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const record = result.current.recordDecision;
+    const tagId = result.current.tags[0].id;
+
+    act(() => {
+      result.current.saveSettings({
+        ...settings,
+        rates: { USD: { hourlyRateMinor: 4000, source: { mode: "hourly" } } },
+      });
+    });
+
+    let decision;
+    act(() => {
+      decision = record({
+        title: "Lunch",
+        priceMinor: 2000,
+        currency: "USD",
+        tagId,
+        outcome: "buy",
+      });
+    });
+
+    expect(decision).toMatchObject({ ok: true, value: { hoursCost: 0.5 } });
+  });
 });

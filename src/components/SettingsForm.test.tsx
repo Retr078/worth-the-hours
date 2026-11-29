@@ -107,4 +107,43 @@ describe("SettingsForm", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Browser storage is full.");
   });
+
+  it("marks the amount invalid and links it to the validation error", async () => {
+    const user = userEvent.setup();
+    render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+
+    await user.type(screen.getByLabelText(/hourly rate/i), "abc");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    const amount = screen.getByLabelText(/hourly rate/i);
+    expect(amount).toHaveAttribute("aria-invalid", "true");
+    expect(amount).toHaveAccessibleDescription(/valid amount/i);
+  });
+
+  it("does not blame the inputs when saving to storage fails", async () => {
+    const user = userEvent.setup();
+    render(<SettingsForm settings={null} onSave={() => fail("Browser storage is full.")} />);
+
+    await user.type(screen.getByLabelText(/hourly rate/i), "20");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    expect(screen.getByLabelText(/hourly rate/i)).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("clears the invalid state when the user edits again", async () => {
+    const user = userEvent.setup();
+    render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+    await user.type(screen.getByLabelText(/hourly rate/i), "abc");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    await user.type(screen.getByLabelText(/hourly rate/i), "1");
+
+    expect(screen.getByLabelText(/hourly rate/i)).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("keeps its alert and status regions mounted before any message", () => {
+    render(<SettingsForm settings={null} onSave={(s) => ok(s)} />);
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
 });

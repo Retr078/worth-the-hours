@@ -8,16 +8,20 @@ import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney, parseMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
 import type { Decision, Outcome, Settings, Tag } from "@/lib/types";
+import { LiveMessage } from "./LiveMessage";
 import {
   cardClass,
-  errorClass,
   fieldClass,
   labelClass,
   secondaryButton,
   successButton,
   primaryButton,
-  successClass,
 } from "./ui";
+
+const ERROR_ID = "decision-error";
+
+/** Which input an error is about, so it can be marked invalid and linked. */
+type ErrorField = "title" | "price" | "tag" | "new-tag" | null;
 
 interface Props {
   settings: Settings | null;
@@ -40,14 +44,30 @@ export function DecisionForm({
   const [tagId, setTagId] = useState("");
   const [newTag, setNewTag] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<ErrorField>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
 
   const currency = settings?.activeCurrency ?? "USD";
   const rate = settings?.rates[currency];
 
+  const showError = (text: string, field: ErrorField = null) => {
+    setError(text);
+    setErrorField(field);
+  };
+  const clearError = () => {
+    setError(null);
+    setErrorField(null);
+  };
+  /** aria attributes that tie a field to the error message about it. */
+  const fieldError = (field: ErrorField) =>
+    error && errorField === field
+      ? ({ "aria-invalid": true, "aria-describedby": ERROR_ID } as const)
+      : {};
+
   const changeCurrency = (next: Currency) => {
     const result = onChangeCurrency(next);
-    setError(result.ok ? null : result.error);
+    if (result.ok) clearError();
+    else showError(result.error);
     setConfirmation(null);
   };
 
@@ -75,11 +95,7 @@ export function DecisionForm({
     return (
       <div className={`${cardClass} space-y-4`}>
         {currencyPicker}
-        {error && (
-          <p role="alert" className={errorClass}>
-            {error}
-          </p>
-        )}
+        <LiveMessage kind="error">{error}</LiveMessage>
         <p>
           Set your hourly rate for {currency} to start. You can enter it directly or
           work it out from your monthly income.
@@ -104,14 +120,14 @@ export function DecisionForm({
 
   const edit = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
-    setError(null);
+    clearError();
     setConfirmation(null);
   };
 
   const decide = (outcome: Outcome) => {
     setConfirmation(null);
     if (!price.ok) {
-      setError(price.error);
+      showError(price.error, "price");
       return;
     }
     const result = onRecord({
@@ -122,7 +138,15 @@ export function DecisionForm({
       outcome,
     });
     if (!result.ok) {
-      setError(result.error);
+      // The error text is not field-specific, so point at the first invalid input.
+      const field: ErrorField = !title.trim()
+        ? "title"
+        : price.value <= 0
+          ? "price"
+          : !tagId
+            ? "tag"
+            : null;
+      showError(result.error, field);
       return;
     }
 
@@ -133,7 +157,7 @@ export function DecisionForm({
         ? `Skipped “${savedTitle}”. You saved ${amount}.`
         : `Bought “${savedTitle}”. You spent ${amount}.`,
     );
-    setError(null);
+    clearError();
     setTitle("");
     setPriceText("");
   };
@@ -141,12 +165,12 @@ export function DecisionForm({
   const addTag = () => {
     const result = onAddTag(newTag);
     if (!result.ok) {
-      setError(result.error);
+      showError(result.error, "new-tag");
       return;
     }
     setTagId(result.value.id);
     setNewTag("");
-    setError(null);
+    clearError();
   };
 
   return (
@@ -168,6 +192,7 @@ export function DecisionForm({
           maxLength={120}
           className={fieldClass}
           value={title}
+          {...fieldError("title")}
           onChange={(e) => edit(setTitle)(e.target.value)}
         />
       </div>
@@ -183,16 +208,19 @@ export function DecisionForm({
           autoComplete="off"
           className={fieldClass}
           value={priceText}
+          {...fieldError("price")}
           onChange={(e) => edit(setPriceText)(e.target.value)}
         />
-        {hours?.ok && (
-          <p role="status" className="mt-2 text-lg font-semibold">
-            {formatHours(hours.value)} of work
-            <span className="ml-2 text-sm font-normal text-zinc-600 dark:text-zinc-400">
-              at {formatMoney(rate.hourlyRateMinor, currency)}/hour
-            </span>
-          </p>
-        )}
+        <div aria-live="polite" aria-atomic="true">
+          {hours?.ok && (
+            <p className="mt-2 text-lg font-semibold">
+              {formatHours(hours.value)} of work
+              <span className="ml-2 text-sm font-normal text-zinc-600 dark:text-zinc-400">
+                at {formatMoney(rate.hourlyRateMinor, currency)}/hour
+              </span>
+            </p>
+          )}
+        </div>
       </div>
 
       <div>
@@ -203,6 +231,7 @@ export function DecisionForm({
           id="tag"
           className={fieldClass}
           value={tagId}
+          {...fieldError("tag")}
           onChange={(e) => edit(setTagId)(e.target.value)}
         >
           <option value="">Choose a tag</option>
@@ -224,6 +253,7 @@ export function DecisionForm({
               maxLength={40}
               className={fieldClass}
               value={newTag}
+              {...fieldError("new-tag")}
               onChange={(e) => setNewTag(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
@@ -239,16 +269,10 @@ export function DecisionForm({
         </div>
       </div>
 
-      {error && (
-        <p role="alert" className={errorClass}>
-          {error}
-        </p>
-      )}
-      {confirmation && (
-        <p role="status" className={successClass}>
-          {confirmation}
-        </p>
-      )}
+      <LiveMessage kind="error" id={ERROR_ID}>
+        {error}
+      </LiveMessage>
+      <LiveMessage kind="status">{confirmation}</LiveMessage>
 
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className={primaryButton} onClick={() => decide("buy")}>

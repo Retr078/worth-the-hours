@@ -58,7 +58,7 @@ describe("DecisionForm", () => {
   it("previews the hours of work while the price is typed", async () => {
     const { user } = setup();
     await user.type(screen.getByLabelText(/price/i), "100");
-    expect(screen.getByRole("status")).toHaveTextContent("5h of work");
+    expect(screen.getByText(/5h of work/)).toBeInTheDocument();
   });
 
   it("records a skip with the right input and confirms what was saved", async () => {
@@ -201,5 +201,63 @@ describe("DecisionForm", () => {
     await user.click(screen.getByRole("button", { name: /add tag/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/already exists/i);
+  });
+
+  describe("error messages and fields", () => {
+    it("marks the price invalid and links it to the error", async () => {
+      const { user } = setup();
+      await user.type(screen.getByLabelText(/what is it/i), "Lunch");
+      await user.type(screen.getByLabelText(/price/i), "abc");
+      await user.click(screen.getByRole("button", { name: /buy/i }));
+
+      const price = screen.getByLabelText(/price/i);
+      expect(price).toHaveAttribute("aria-invalid", "true");
+      expect(price).toHaveAccessibleDescription(/valid amount/i);
+      expect(screen.getByLabelText(/what is it/i)).not.toHaveAttribute("aria-invalid");
+    });
+
+    it("marks the tag invalid when no tag was chosen", async () => {
+      const { user } = setup({ onRecord: () => fail("Choose a tag") });
+      await user.type(screen.getByLabelText(/what is it/i), "Lunch");
+      await user.type(screen.getByLabelText(/price/i), "12");
+      await user.click(screen.getByRole("button", { name: /buy/i }));
+
+      expect(screen.getByLabelText(/^tag$/i)).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByLabelText(/^tag$/i)).toHaveAccessibleDescription("Choose a tag");
+    });
+
+    it("marks the title invalid when it is blank", async () => {
+      const { user } = setup({ onRecord: () => fail("Enter a title.") });
+      await user.type(screen.getByLabelText(/price/i), "12");
+      await user.click(screen.getByRole("button", { name: /buy/i }));
+
+      expect(screen.getByLabelText(/what is it/i)).toHaveAttribute("aria-invalid", "true");
+    });
+
+    it("marks the new tag field invalid when adding a tag fails", async () => {
+      const { user } = setup({ onAddTag: () => fail("That tag already exists.") });
+      await user.type(screen.getByLabelText(/new tag/i), "Food");
+      await user.click(screen.getByRole("button", { name: /add tag/i }));
+
+      expect(screen.getByLabelText(/new tag/i)).toHaveAttribute("aria-invalid", "true");
+    });
+
+    it("clears the invalid state once the user edits", async () => {
+      const { user } = setup();
+      await user.type(screen.getByLabelText(/price/i), "abc");
+      await user.click(screen.getByRole("button", { name: /buy/i }));
+      expect(screen.getByLabelText(/price/i)).toHaveAttribute("aria-invalid", "true");
+
+      await user.type(screen.getByLabelText(/price/i), "1");
+
+      expect(screen.getByLabelText(/price/i)).not.toHaveAttribute("aria-invalid");
+      expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+    });
+
+    it("keeps one alert region and one status region mounted from the start", () => {
+      setup();
+      expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
   });
 });

@@ -162,6 +162,37 @@ describe("AnalyticsPanel filters", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/start date/i);
     expect(screen.queryByRole("group", { name: "Spent" })).not.toBeInTheDocument();
   });
+
+  it("marks both dates invalid and links them to the range error", async () => {
+    const { user } = setup();
+    await user.selectOptions(screen.getByLabelText(/^period$/i), "custom");
+
+    fireEvent.change(screen.getByLabelText(/^from$/i), { target: { value: "2026-04-30" } });
+    fireEvent.change(screen.getByLabelText(/^to$/i), { target: { value: "2026-04-01" } });
+
+    for (const name of [/^from$/i, /^to$/i]) {
+      const input = screen.getByLabelText(name);
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(input).toHaveAccessibleDescription(/start date/i);
+    }
+  });
+
+  it("does not flag the dates while they are only incomplete", async () => {
+    const { user } = setup();
+    await user.selectOptions(screen.getByLabelText(/^period$/i), "custom");
+    fireEvent.change(screen.getByLabelText(/^from$/i), { target: { value: "2026-04-01" } });
+
+    expect(screen.getByLabelText(/^from$/i)).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
+
+  it("announces how many decisions the filters match", async () => {
+    const { user } = setup();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Showing \d+ USD decisions?\.$/);
+
+    await user.selectOptions(screen.getByLabelText(/^period$/i), "custom");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
 });
 
 describe("AnalyticsPanel highlights", () => {

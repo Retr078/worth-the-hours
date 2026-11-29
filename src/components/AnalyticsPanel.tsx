@@ -17,7 +17,8 @@ import { formatMoney } from "@/lib/money";
 import { monthsWithData, periodRange, yearsWithData, type Period } from "@/lib/period";
 import type { Decision, Tag } from "@/lib/types";
 import { TagChart, TimeChart } from "./charts";
-import { cardClass, errorClass, fieldClass, labelClass } from "./ui";
+import { LiveMessage } from "./LiveMessage";
+import { cardClass, fieldClass, labelClass } from "./ui";
 
 type Kind = "last7" | "last30" | "month" | "year" | "all" | "custom";
 
@@ -117,6 +118,13 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, now }: Props)
   const inRange = range.ok ? filterByRange(decisions, range.value) : [];
   const scoped = inRange.filter((d) => d.currency === currency);
 
+  const rangeError = !range.ok && !waitingForDates ? range.error : null;
+  /** aria attributes that tie the date inputs to the range error. */
+  const dateField = rangeError
+    ? ({ "aria-invalid": true, "aria-describedby": "range-error" } as const)
+    : {};
+  const resultCount = scoped.length;
+
   const filters = (
     <section aria-label="Filters" className={`${cardClass} grid gap-4 sm:grid-cols-2`}>
       <div>
@@ -206,6 +214,7 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, now }: Props)
               type="date"
               className={fieldClass}
               value={from}
+              {...dateField}
               onChange={(e) => setFrom(e.target.value)}
             />
           </div>
@@ -218,11 +227,21 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, now }: Props)
               type="date"
               className={fieldClass}
               value={to}
+              {...dateField}
               onChange={(e) => setTo(e.target.value)}
             />
           </div>
         </>
       )}
+
+      <LiveMessage kind="error" id="range-error" className="sm:col-span-2">
+        {rangeError}
+      </LiveMessage>
+      <p role="status" className="sr-only">
+        {range.ok
+          ? `Showing ${resultCount} ${currency} ${resultCount === 1 ? "decision" : "decisions"}.`
+          : ""}
+      </p>
     </section>
   );
 
@@ -230,12 +249,8 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, now }: Props)
     return (
       <div className="space-y-5">
         {filters}
-        {waitingForDates ? (
+        {waitingForDates && (
           <p className={cardClass}>Choose a start and an end date to see your analytics.</p>
-        ) : (
-          <p role="alert" className={errorClass}>
-            {range.error}
-          </p>
         )}
       </div>
     );

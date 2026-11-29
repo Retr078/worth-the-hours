@@ -28,7 +28,7 @@ interface Snapshot {
   loadError: string | null;
 }
 
-export interface AppData extends Snapshot {
+export interface AppActions {
   saveSettings(settings: Settings): Result<Settings>;
   /** Remembers the currency used for logging purchases. */
   setActiveCurrency(currency: Currency): Result<Settings>;
@@ -36,6 +36,8 @@ export interface AppData extends Snapshot {
   recordDecision(input: DecisionInput): Result<Decision>;
   deleteDecision(id: string): Result<void>;
 }
+
+export interface AppData extends Snapshot, AppActions {}
 
 const NOT_READY = "Storage is not ready yet. Please try again in a moment.";
 
@@ -100,61 +102,67 @@ export function AppDataProvider({
     setData(load(repoRef.current));
   }, [repository]);
 
-  const value = useMemo<AppData>(
-    () => {
-      const saveSettings = (settings: Settings): Result<Settings> => {
+  // Actions read storage when called instead of capturing render-time state,
+  // so they keep one identity for the life of the provider.
+  const actions = useMemo<AppActions>(() => {
+    const currentSettings = (repo: Repository): Settings | null => {
+      const result = repo.getSettings();
+      return result.ok ? result.value : null;
+    };
+
+    const saveSettings = (settings: Settings): Result<Settings> => {
+      const repo = repoRef.current;
+      if (!repo) return fail(NOT_READY);
+      const saved = repo.saveSettings(settings);
+      if (saved.ok) setData((prev) => ({ ...prev, settings: saved.value }));
+      return saved;
+    };
+
+    return {
+      saveSettings,
+
+      setActiveCurrency(currency) {
         const repo = repoRef.current;
         if (!repo) return fail(NOT_READY);
-        const saved = repo.saveSettings(settings);
-        if (saved.ok) setData((prev) => ({ ...prev, settings: saved.value }));
+        return saveSettings(withActiveCurrency(currentSettings(repo), currency));
+      },
+
+      addTag(name) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const added = repo.addTag(name);
+        if (added.ok) setData((prev) => ({ ...prev, tags: [...prev.tags, added.value] }));
+        return added;
+      },
+
+      recordDecision(input) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const built = buildDecision(input, currentSettings(repo), new Date(), newId());
+        if (!built.ok) return built;
+        const saved = repo.saveDecision(built.value);
+        if (saved.ok) {
+          setData((prev) => ({ ...prev, decisions: [...prev.decisions, saved.value] }));
+        }
         return saved;
-      };
+      },
 
-      return {
-        ...data,
+      deleteDecision(id) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const deleted = repo.deleteDecision(id);
+        if (deleted.ok) {
+          setData((prev) => ({
+            ...prev,
+            decisions: prev.decisions.filter((d) => d.id !== id),
+          }));
+        }
+        return deleted;
+      },
+    };
+  }, []);
 
-        saveSettings,
-
-        setActiveCurrency(currency) {
-          return saveSettings(withActiveCurrency(data.settings, currency));
-        },
-
-        addTag(name) {
-          const repo = repoRef.current;
-          if (!repo) return fail(NOT_READY);
-          const added = repo.addTag(name);
-          if (added.ok) setData((prev) => ({ ...prev, tags: [...prev.tags, added.value] }));
-          return added;
-        },
-
-        recordDecision(input) {
-          const repo = repoRef.current;
-          if (!repo) return fail(NOT_READY);
-          const built = buildDecision(input, data.settings, new Date(), newId());
-          if (!built.ok) return built;
-          const saved = repo.saveDecision(built.value);
-          if (saved.ok) {
-            setData((prev) => ({ ...prev, decisions: [...prev.decisions, saved.value] }));
-          }
-          return saved;
-        },
-
-        deleteDecision(id) {
-          const repo = repoRef.current;
-          if (!repo) return fail(NOT_READY);
-          const deleted = repo.deleteDecision(id);
-          if (deleted.ok) {
-            setData((prev) => ({
-              ...prev,
-              decisions: prev.decisions.filter((d) => d.id !== id),
-            }));
-          }
-          return deleted;
-        },
-      };
-    },
-    [data],
-  );
+  const value = useMemo<AppData>(() => ({ ...data, ...actions }), [data, actions]);
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
 }

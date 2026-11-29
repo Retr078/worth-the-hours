@@ -6,25 +6,15 @@ import { useAppData } from "./AppDataProvider";
 import { DecisionForm } from "./DecisionForm";
 import { HistoryList } from "./HistoryList";
 import { SettingsForm } from "./SettingsForm";
-import { errorClass } from "./ui";
+import { LiveMessage } from "./LiveMessage";
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
   const { status, loadError } = useAppData();
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-      {status === "loading" ? (
-        <p role="status">Loading…</p>
-      ) : (
-        <>
-          {loadError && (
-            <p role="alert" className={errorClass}>
-              {loadError}
-            </p>
-          )}
-          {children}
-        </>
-      )}
+      <LiveMessage kind="error">{status === "ready" ? loadError : null}</LiveMessage>
+      {status === "loading" ? <p role="status">Loading…</p> : children}
     </div>
   );
 }
@@ -51,15 +41,12 @@ export function HistoryView() {
   const handleDelete = (id: string) => {
     const result = deleteDecision(id);
     setDeleteError(result.ok ? null : result.error);
+    return result;
   };
 
   return (
     <Page title="History">
-      {deleteError && (
-        <p role="alert" className={errorClass}>
-          {deleteError}
-        </p>
-      )}
+      <LiveMessage kind="error">{deleteError}</LiveMessage>
       <HistoryList decisions={decisions} tags={tags} onDelete={handleDelete} />
     </Page>
   );

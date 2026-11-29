@@ -11,21 +11,18 @@ import {
   type RateFormValues,
 } from "@/lib/settings";
 import type { Settings } from "@/lib/types";
-import {
-  cardClass,
-  errorClass,
-  fieldClass,
-  labelClass,
-  primaryButton,
-  successClass,
-} from "./ui";
+import { LiveMessage } from "./LiveMessage";
+import { cardClass, fieldClass, labelClass, primaryButton } from "./ui";
+
+const ERROR_ID = "settings-error";
 
 interface Props {
   settings: Settings | null;
   onSave: (settings: Settings) => Result<Settings>;
 }
 
-type Message = { kind: "error" | "saved"; text: string };
+/** `invalidInput` is set when the typed values were rejected, not when storage failed. */
+type Message = { kind: "error" | "saved"; text: string; invalidInput?: boolean };
 
 export function SettingsForm({ settings, onSave }: Props) {
   const modeName = useId();
@@ -45,13 +42,18 @@ export function SettingsForm({ settings, onSave }: Props) {
   };
 
   const monthly = values.mode === "monthly";
+  const rateError = message?.kind === "error" && message.invalidInput;
+  /** aria attributes that tie the rate inputs to the validation error. */
+  const rateField = rateError
+    ? ({ "aria-invalid": true, "aria-describedby": ERROR_ID } as const)
+    : {};
   const derived = monthly ? buildRateConfig(values) : null;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const rate = buildRateConfig(values);
     if (!rate.ok) {
-      setMessage({ kind: "error", text: rate.error });
+      setMessage({ kind: "error", text: rate.error, invalidInput: true });
       return;
     }
     const saved = onSave(applyRate(settings, values.currency, rate.value));
@@ -119,6 +121,7 @@ export function SettingsForm({ settings, onSave }: Props) {
           inputMode="decimal"
           autoComplete="off"
           className={fieldClass}
+          {...rateField}
           value={values.amountText}
           onChange={(e) => update({ amountText: e.target.value })}
         />
@@ -136,6 +139,7 @@ export function SettingsForm({ settings, onSave }: Props) {
                 type="text"
                 inputMode="decimal"
                 className={fieldClass}
+                {...rateField}
                 value={values.hoursPerDayText}
                 onChange={(e) => update({ hoursPerDayText: e.target.value })}
               />
@@ -149,6 +153,7 @@ export function SettingsForm({ settings, onSave }: Props) {
                 type="text"
                 inputMode="decimal"
                 className={fieldClass}
+                {...rateField}
                 value={values.weekdaysPerMonthText}
                 onChange={(e) => update({ weekdaysPerMonthText: e.target.value })}
               />
@@ -162,16 +167,12 @@ export function SettingsForm({ settings, onSave }: Props) {
         </>
       )}
 
-      {message?.kind === "error" && (
-        <p role="alert" className={errorClass}>
-          {message.text}
-        </p>
-      )}
-      {message?.kind === "saved" && (
-        <p role="status" className={successClass}>
-          {message.text}
-        </p>
-      )}
+      <LiveMessage kind="error" id={ERROR_ID}>
+        {message?.kind === "error" ? message.text : null}
+      </LiveMessage>
+      <LiveMessage kind="status">
+        {message?.kind === "saved" ? message.text : null}
+      </LiveMessage>
 
       <button type="submit" className={primaryButton}>
         Save settings
