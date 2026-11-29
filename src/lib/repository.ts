@@ -1,0 +1,160 @@
+import { z } from "zod";
+import { fail, ok, type Result } from "./result";
+import { decisionSchema, settingsSchema, tagSchema } from "./schemas";
+import type { Decision, Settings, Tag } from "./types";
+
+export const STORAGE_KEYS = {
+  decisions: "timecost.decisions.v1",
+  settings: "timecost.settings.v1",
+  tags: "timecost.tags.v1",
+} as const;
+
+export const DEFAULT_TAG_NAMES = [
+  "Rent",
+  "Bills",
+  "Food",
+  "Entertainment",
+  "Eating out",
+] as const;
+
+/** Minimal storage surface, so tests and other backends can stand in for localStorage. */
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** Persistence boundary. Swap the implementation to change where data lives. */
+export interface Repository {
+  listDecisions(): Result<Decision[]>;
+  saveDecision(decision: Decision): Result<Decision>;
+  deleteDecision(id: string): Result<void>;
+  getSettings(): Result<Settings | null>;
+  saveSettings(settings: Settings): Result<Settings>;
+  listTags(): Result<Tag[]>;
+  addTag(name: string): Result<Tag>;
+}
+
+const decisionsSchema = z.array(decisionSchema);
+const tagsSchema = z.array(tagSchema);
+
+function newId(): string {
+  return globalThis.crypto.randomUUID();
+}
+
+function read<T>(
+  store: KeyValueStore,
+  key: string,
+  schema: z.ZodType<T>,
+  label: string,
+): Result<T | null> {
+  let raw: string | null;
+  try {
+    raw = store.getItem(key);
+  } catch {
+    return fail(`Could not read saved ${label}.`);
+  }
+  if (raw === null) return ok(null);
+
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    return fail(`Saved ${label} are corrupted and could not be read.`);
+  }
+  const parsed = schema.safeParse(json);
+  return parsed.success
+    ? ok(parsed.data)
+    : fail(`Saved ${label} are invalid and could not be read.`);
+}
+
+function write(
+  store: KeyValueStore,
+  key: string,
+  value: unknown,
+  label: string,
+): Result<void> {
+  try {
+    store.setItem(key, JSON.stringify(value));
+    return ok(undefined);
+  } catch {
+    return fail(`Could not save ${label}. Browser storage may be full or blocked.`);
+  }
+}
+
+export function createLocalStorageRepository(store: KeyValueStore): Repository {
+  const loadDecisions = () =>
+    read(store, STORAGE_KEYS.decisions, decisionsSchema, "decisions");
+
+  const loadTags = (): Result<Tag[]> => {
+    const stored = read(store, STORAGE_KEYS.tags, tagsSchema, "tags");
+    if (!stored.ok) return stored;
+    if (stored.value !== null) return ok(stored.value);
+
+    const seeded = DEFAULT_TAG_NAMES.map((name) => ({ id: newId(), name }));
+    const saved = write(store, STORAGE_KEYS.tags, seeded, "tags");
+    return saved.ok ? ok(seeded) : saved;
+  };
+
+  return {
+    listDecisions() {
+      const stored = loadDecisions();
+      if (!stored.ok) return stored;
+      return ok(stored.value ?? []);
+    },
+
+    saveDecision(decision) {
+      const parsed = decisionSchema.safeParse(decision);
+      if (!parsed.success) {
+        return fail(parsed.error.issues[0]?.message ?? "Invalid decision.");
+      }
+      const stored = loadDecisions();
+      if (!stored.ok) return stored;
+      const next = [...(stored.value ?? []), parsed.data];
+      const saved = write(store, STORAGE_KEYS.decisions, next, "decision");
+      return saved.ok ? ok(parsed.data) : saved;
+    },
+
+    deleteDecision(id) {
+      const stored = loadDecisions();
+      if (!stored.ok) return stored;
+      const next = (stored.value ?? []).filter((d) => d.id !== id);
+      return write(store, STORAGE_KEYS.decisions, next, "decisions");
+    },
+
+    getSettings() {
+      return read(store, STORAGE_KEYS.settings, settingsSchema, "settings");
+    },
+
+    saveSettings(settings) {
+      const parsed = settingsSchema.safeParse(settings);
+      if (!parsed.success) {
+        return fail(parsed.error.issues[0]?.message ?? "Invalid settings.");
+      }
+      const saved = write(store, STORAGE_KEYS.settings, parsed.data, "settings");
+      return saved.ok ? ok(parsed.data) : saved;
+    },
+
+    listTags: loadTags,
+
+    addTag(name) {
+      const parsed = tagSchema.safeParse({ id: newId(), name });
+      if (!parsed.success) {
+        return fail(parsed.error.issues[0]?.message ?? "Invalid tag.");
+      }
+      const existing = loadTags();
+      if (!existing.ok) return existing;
+      const lower = parsed.data.name.toLowerCase();
+      if (existing.value.some((t) => t.name.toLowerCase() === lower)) {
+        return fail(`A tag named "${parsed.data.name}" already exists.`);
+      }
+      const saved = write(
+        store,
+        STORAGE_KEYS.tags,
+        [...existing.value, parsed.data],
+        "tags",
+      );
+      return saved.ok ? ok(parsed.data) : saved;
+    },
+  };
+}

@@ -1,0 +1,166 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createLocalStorageRepository,
+  DEFAULT_TAG_NAMES,
+  STORAGE_KEYS,
+} from "./repository";
+import type { Decision, Settings, Tag } from "./types";
+
+const decision: Decision = {
+  id: "d1",
+  title: "Coffee",
+  priceMinor: 450,
+  currency: "USD",
+  tagId: "t1",
+  outcome: "skip",
+  hourlyRateAtDecisionMinor: 2000,
+  hoursCost: 0.225,
+  createdAt: "2026-06-15T12:00:00.000Z",
+};
+
+const settings: Settings = {
+  activeCurrency: "USD",
+  rates: { USD: { hourlyRateMinor: 2000, source: { mode: "hourly" } } },
+};
+
+describe("localStorage repository", () => {
+  beforeEach(() => localStorage.clear());
+
+  describe("decisions", () => {
+    it("returns an empty list when nothing is stored", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      expect(repo.listDecisions()).toEqual({ ok: true, value: [] });
+    });
+
+    it("saves and lists decisions in insertion order", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const second = { ...decision, id: "d2" };
+      repo.saveDecision(decision);
+      repo.saveDecision(second);
+      expect(repo.listDecisions()).toEqual({ ok: true, value: [decision, second] });
+    });
+
+    it("rejects an invalid decision without storing it", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const result = repo.saveDecision({ ...decision, priceMinor: -5 });
+      expect(result.ok).toBe(false);
+      expect(repo.listDecisions()).toEqual({ ok: true, value: [] });
+    });
+
+    it("deletes a decision by id", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      repo.saveDecision(decision);
+      repo.saveDecision({ ...decision, id: "d2" });
+      repo.deleteDecision("d1");
+      const listed = repo.listDecisions();
+      expect(listed.ok && listed.value.map((d) => d.id)).toEqual(["d2"]);
+    });
+
+    it("reports corrupt JSON explicitly instead of returning empty data", () => {
+      localStorage.setItem(STORAGE_KEYS.decisions, "{not json");
+      const repo = createLocalStorageRepository(localStorage);
+      const result = repo.listDecisions();
+      expect(result.ok).toBe(false);
+    });
+
+    it("reports schema-invalid stored data explicitly", () => {
+      localStorage.setItem(
+        STORAGE_KEYS.decisions,
+        JSON.stringify([{ id: "x" }]),
+      );
+      const repo = createLocalStorageRepository(localStorage);
+      expect(repo.listDecisions().ok).toBe(false);
+    });
+
+    it("reports a failed write (e.g. quota exceeded) explicitly", () => {
+      const failing = {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error("QuotaExceededError");
+        },
+        removeItem: () => {},
+      };
+      const repo = createLocalStorageRepository(failing);
+      const result = repo.saveDecision(decision);
+      expect(result.ok).toBe(false);
+    });
+  });
+
+  describe("settings", () => {
+    it("returns null when no settings are stored", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      expect(repo.getSettings()).toEqual({ ok: true, value: null });
+    });
+
+    it("round-trips settings", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      repo.saveSettings(settings);
+      expect(repo.getSettings()).toEqual({ ok: true, value: settings });
+    });
+
+    it("rejects invalid settings", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const bad = {
+        activeCurrency: "XXX",
+        rates: {},
+      } as unknown as Settings;
+      expect(repo.saveSettings(bad).ok).toBe(false);
+    });
+
+    it("reports corrupt stored settings explicitly", () => {
+      localStorage.setItem(STORAGE_KEYS.settings, "oops");
+      const repo = createLocalStorageRepository(localStorage);
+      expect(repo.getSettings().ok).toBe(false);
+    });
+  });
+
+  describe("tags", () => {
+    it("seeds default tags on first read", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const result = repo.listTags();
+      expect(result.ok && result.value.map((t) => t.name)).toEqual([
+        ...DEFAULT_TAG_NAMES,
+      ]);
+    });
+
+    it("persists the seeded tags so ids stay stable between reads", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const first = repo.listTags();
+      const second = repo.listTags();
+      expect(second).toEqual(first);
+    });
+
+    it("adds a custom tag", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const added = repo.addTag("Travel");
+      expect(added.ok && added.value.name).toBe("Travel");
+      const listed = repo.listTags();
+      expect(listed.ok && listed.value.map((t) => t.name)).toContain("Travel");
+    });
+
+    it("rejects an empty tag name", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      expect(repo.addTag("   ").ok).toBe(false);
+    });
+
+    it("rejects a duplicate tag name, ignoring case", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      repo.addTag("Travel");
+      expect(repo.addTag("travel").ok).toBe(false);
+    });
+
+    it("reports corrupt stored tags explicitly", () => {
+      localStorage.setItem(STORAGE_KEYS.tags, "[1,2");
+      const repo = createLocalStorageRepository(localStorage);
+      expect(repo.listTags().ok).toBe(false);
+    });
+
+    it("keeps tag ids unique and non-empty", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const listed = repo.listTags();
+      const tags: Tag[] = listed.ok ? listed.value : [];
+      expect(new Set(tags.map((t) => t.id)).size).toBe(tags.length);
+      expect(tags.every((t) => t.id.length > 0)).toBe(true);
+    });
+  });
+});
