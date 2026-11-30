@@ -40,7 +40,7 @@ export function DecideView() {
 }
 
 export function HistoryView() {
-  const { decisions, tags, settings, deleteDecision } = useAppData();
+  const { decisions, tags, settings, deleteDecision, updateDecision } = useAppData();
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleDelete = (id: string) => {
@@ -56,6 +56,7 @@ export function HistoryView() {
         decisions={decisions}
         tags={tags}
         onDelete={handleDelete}
+        onUpdate={updateDecision}
         timeZone={timeZoneFor(settings)}
       />
     </Page>

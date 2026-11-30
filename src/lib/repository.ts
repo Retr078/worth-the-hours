@@ -29,6 +29,8 @@ export interface KeyValueStore {
 export interface Repository {
   listDecisions(): Result<Decision[]>;
   saveDecision(decision: Decision): Result<Decision>;
+  /** Replaces the saved decision with the same id, keeping its place in the list. */
+  updateDecision(decision: Decision): Result<Decision>;
   deleteDecision(id: string): Result<void>;
   getSettings(): Result<Settings | null>;
   saveSettings(settings: Settings): Result<Settings>;
@@ -108,6 +110,22 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
       const stored = loadDecisions();
       if (!stored.ok) return stored;
       const next = [...(stored.value ?? []), parsed.data];
+      const saved = write(store, STORAGE_KEYS.decisions, next, "decision");
+      return saved.ok ? ok(parsed.data) : saved;
+    },
+
+    updateDecision(decision) {
+      const parsed = decisionSchema.safeParse(decision);
+      if (!parsed.success) {
+        return fail(parsed.error.issues[0]?.message ?? "Invalid decision.");
+      }
+      const stored = loadDecisions();
+      if (!stored.ok) return stored;
+      const current = stored.value ?? [];
+      if (!current.some((d) => d.id === parsed.data.id)) {
+        return fail("That decision was not found. It may have been deleted in another tab.");
+      }
+      const next = current.map((d) => (d.id === parsed.data.id ? parsed.data : d));
       const saved = write(store, STORAGE_KEYS.decisions, next, "decision");
       return saved.ok ? ok(parsed.data) : saved;
     },

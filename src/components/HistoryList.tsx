@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatHours } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
+import type { DecisionInput } from "@/lib/decision";
 import type { Result } from "@/lib/result";
 import type { Decision, Tag } from "@/lib/types";
+import { DecisionEditForm } from "./DecisionEditForm";
 import { cardClass, primaryButton, secondaryButton } from "./ui";
 
 interface Props {
@@ -12,12 +14,17 @@ interface Props {
   tags: Tag[];
   /** Returns the outcome so the list only announces deletions that worked. */
   onDelete: (id: string) => Result<void>;
+  /** When given, each row gets an Edit button. */
+  onUpdate?: (id: string, input: DecisionInput) => Result<Decision>;
   /** The zone dates are shown in. Defaults to this browser's. */
   timeZone?: string;
 }
 
-export function HistoryList({ decisions, tags, onDelete, timeZone }: Props) {
+export function HistoryList({ decisions, tags, onDelete, onUpdate, timeZone }: Props) {
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  /** The row whose Edit button should take focus once its form has closed. */
+  const [refocusEditId, setRefocusEditId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState({ id: 0, text: "" });
   const regionRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -53,6 +60,16 @@ export function HistoryList({ decisions, tags, onDelete, timeZone }: Props) {
     else (deleteButtonFor(target) ?? regionRef.current)?.focus();
   }, [decisions, pendingId, deleteButtonFor]);
 
+  // Runs after the edit form has unmounted, so the Edit button exists to focus.
+  useEffect(() => {
+    if (refocusEditId === null || editingId !== null) return;
+    regionRef.current
+      ?.querySelector<HTMLButtonElement>(`[data-edit-id="${CSS.escape(refocusEditId)}"]`)
+      ?.focus();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot focus request
+    setRefocusEditId(null);
+  }, [refocusEditId, editingId]);
+
   // Moving focus onto the safe choice means a stray Enter never deletes.
   useEffect(() => {
     if (pendingId) cancelRef.current?.focus();
@@ -66,6 +83,25 @@ export function HistoryList({ decisions, tags, onDelete, timeZone }: Props) {
     [decisions],
   );
   const tagNames = useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
+
+  const closeEditor = (id: string) => {
+    setEditingId(null);
+    setRefocusEditId(id);
+  };
+
+  const save = (decision: Decision, input: DecisionInput): Result<Decision> => {
+    // Without a handler there is nothing to save; the Edit button is not shown either.
+    if (!onUpdate) return { ok: false, error: "Editing is not available." };
+    const result = onUpdate(decision.id, input);
+    if (result.ok) {
+      setAnnouncement((previous) => ({
+        id: previous.id + 1,
+        text: `Saved changes to “${result.value.title}”.`,
+      }));
+      closeEditor(decision.id);
+    }
+    return result;
+  };
 
   const cancel = (id: string) => {
     setPendingId(null);
@@ -109,6 +145,7 @@ export function HistoryList({ decisions, tags, onDelete, timeZone }: Props) {
           {newestFirst.map((decision) => {
             const bought = decision.outcome === "buy";
             const confirming = pendingId === decision.id;
+            const editing = editingId === decision.id;
             return (
               <li key={decision.id} className={cardClass}>
                 <div className="flex items-start justify-between gap-4">
@@ -140,6 +177,21 @@ export function HistoryList({ decisions, tags, onDelete, timeZone }: Props) {
                     <span className="text-sm text-zinc-600 dark:text-zinc-400">
                       {formatHours(decision.hoursCost)}
                     </span>
+                    {onUpdate && (
+                      <button
+                        type="button"
+                        className={secondaryButton}
+                        aria-label={`Edit ${decision.title}`}
+                        aria-expanded={editing}
+                        data-edit-id={decision.id}
+                        onClick={() => {
+                          setPendingId(null);
+                          setEditingId(decision.id);
+                        }}
+                      >
+                        Edit
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={secondaryButton}
@@ -152,6 +204,15 @@ export function HistoryList({ decisions, tags, onDelete, timeZone }: Props) {
                     </button>
                   </div>
                 </div>
+
+                {editing && (
+                  <DecisionEditForm
+                    decision={decision}
+                    tags={tags}
+                    onSave={(input) => save(decision, input)}
+                    onCancel={() => closeEditor(decision.id)}
+                  />
+                )}
 
                 {confirming && (
                   <div

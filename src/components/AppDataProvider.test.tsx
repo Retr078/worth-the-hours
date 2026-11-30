@@ -132,6 +132,72 @@ describe("AppDataProvider", () => {
     expect(result.current.decisions).toEqual([]);
   });
 
+  it("edits a decision, keeping its rate snapshot even after the rate changes", async () => {
+    const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const tagId = result.current.tags[0].id;
+
+    act(() => {
+      result.current.recordDecision({
+        title: "Shoes",
+        priceMinor: 10000,
+        currency: "USD",
+        tagId,
+        outcome: "skip",
+      });
+    });
+    const original = result.current.decisions[0];
+    expect(original.hoursCost).toBe(5);
+
+    act(() => {
+      result.current.saveSettings({
+        ...settings,
+        rates: { USD: { hourlyRateMinor: 4000, source: { mode: "hourly" } } },
+      });
+    });
+
+    let edited;
+    act(() => {
+      edited = result.current.updateDecision(original.id, {
+        title: "Boots",
+        priceMinor: 20000,
+        currency: "USD",
+        tagId,
+        outcome: "buy",
+      });
+    });
+
+    expect(edited).toMatchObject({ ok: true });
+    const saved = result.current.decisions[0];
+    expect(saved).toMatchObject({
+      id: original.id,
+      title: "Boots",
+      outcome: "buy",
+      hourlyRateAtDecisionMinor: 2000,
+      hoursCost: 10,
+      createdAt: original.createdAt,
+    });
+  });
+
+  it("refuses to edit a decision that no longer exists", async () => {
+    const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    let outcome;
+    act(() => {
+      outcome = result.current.updateDecision("missing", {
+        title: "Boots",
+        priceMinor: 100,
+        currency: "USD",
+        tagId: result.current.tags[0].id,
+        outcome: "buy",
+      });
+    });
+    expect(outcome).toMatchObject({ ok: false });
+  });
+
   it("remembers the chosen currency across reloads and keeps saved rates", async () => {
     const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
     const first = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });

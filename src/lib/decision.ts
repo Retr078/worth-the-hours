@@ -50,3 +50,48 @@ export function buildDecision(
     ? ok(decision.data)
     : fail(decision.error.issues[0]?.message ?? "Invalid decision.");
 }
+
+/**
+ * Applies an edit to a saved decision. The id and creation time never change.
+ * The rate snapshot is kept while the currency stays the same, so correcting a
+ * typo does not rewrite history; a new currency snapshots that currency's
+ * current rate, since the old snapshot does not apply to it.
+ */
+export function rebuildDecision(
+  existing: Decision,
+  input: DecisionInput,
+  settings: Settings | null,
+): Result<Decision> {
+  const parsed = decisionInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid decision.");
+  }
+  const data = parsed.data;
+
+  let rateMinor: number;
+  if (data.currency === existing.currency) {
+    rateMinor = existing.hourlyRateAtDecisionMinor;
+  } else {
+    const rate = settings?.rates[data.currency];
+    if (!rate) {
+      return fail(`Set an hourly rate for ${data.currency} in Settings first.`);
+    }
+    rateMinor = rate.hourlyRateMinor;
+  }
+
+  const hours = hoursCost(
+    { amountMinor: data.priceMinor, currency: data.currency },
+    { amountMinor: rateMinor, currency: data.currency },
+  );
+  if (!hours.ok) return hours;
+
+  const decision = decisionSchema.safeParse({
+    ...existing,
+    ...data,
+    hourlyRateAtDecisionMinor: rateMinor,
+    hoursCost: hours.value,
+  });
+  return decision.success
+    ? ok(decision.data)
+    : fail(decision.error.issues[0]?.message ?? "Invalid decision.");
+}

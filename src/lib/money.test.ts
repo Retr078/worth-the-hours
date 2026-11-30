@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, parseMoney } from "./money";
+import { formatMoney, formatMoneyInput, parseMoney } from "./money";
+
+describe("formatMoneyInput", () => {
+  it("writes minor units as plain editable text", () => {
+    expect(formatMoneyInput(1250, "USD")).toBe("12.50");
+    expect(formatMoneyInput(5, "USD")).toBe("0.05");
+    expect(formatMoneyInput(123456, "USD")).toBe("1234.56");
+  });
+
+  it("uses no decimals for currencies without minor units", () => {
+    expect(formatMoneyInput(1500, "JPY")).toBe("1500");
+  });
+
+  it("round-trips through parseMoney", () => {
+    for (const minor of [1, 99, 100, 1250, 99999999]) {
+      expect(parseMoney(formatMoneyInput(minor, "USD"), "USD")).toEqual({
+        ok: true,
+        value: minor,
+      });
+    }
+  });
+});
 
 describe("parseMoney", () => {
   it("parses a whole number into minor units", () => {

@@ -70,6 +70,77 @@ describe("HistoryList", () => {
     expect(screen.getByText(/untagged/i)).toBeInTheDocument();
   });
 
+  describe("editing", () => {
+    const setup = (onUpdate = vi.fn((): Result<Decision> => ok(base))) => {
+      const user = userEvent.setup();
+      render(
+        <HistoryList
+          decisions={[base]}
+          tags={tags}
+          onDelete={() => ok(undefined)}
+          onUpdate={onUpdate}
+        />,
+      );
+      return { user, onUpdate };
+    };
+
+    it("offers no Edit button when editing is not wired up", () => {
+      render(<HistoryList decisions={[base]} tags={tags} onDelete={() => ok(undefined)} />);
+      expect(screen.queryByRole("button", { name: /edit lunch/i })).toBeNull();
+    });
+
+    it("opens an edit form in the row and tells assistive tech it is open", async () => {
+      const { user } = setup();
+      const trigger = screen.getByRole("button", { name: /edit lunch/i });
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+      await user.click(trigger);
+
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("form", { name: /edit lunch/i })).toBeInTheDocument();
+      expect(screen.getByLabelText("What is it?")).toHaveFocus();
+    });
+
+    it("saves with the decision's id, announces it, and returns focus to Edit", async () => {
+      // A real save hands back the edited decision, not the original.
+      const { user, onUpdate } = setup(
+        vi.fn((): Result<Decision> => ok({ ...base, title: "Brunch" })),
+      );
+      await user.click(screen.getByRole("button", { name: /edit lunch/i }));
+      await user.clear(screen.getByLabelText("What is it?"));
+      await user.type(screen.getByLabelText("What is it?"), "Brunch");
+
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+      expect(onUpdate).toHaveBeenCalledWith("d1", expect.objectContaining({ title: "Brunch" }));
+      expect(screen.queryByRole("form", { name: /edit/i })).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent("Saved changes to “Brunch”.");
+      expect(screen.getByRole("button", { name: /edit lunch/i })).toHaveFocus();
+    });
+
+    it("stays open and shows the error when saving fails", async () => {
+      const onUpdate = vi.fn((): Result<Decision> => fail("Browser storage is full."));
+      const { user } = setup(onUpdate);
+      await user.click(screen.getByRole("button", { name: /edit lunch/i }));
+
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+      expect(screen.getByRole("form", { name: /edit lunch/i })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Browser storage is full.");
+    });
+
+    it("cancels with Escape and returns focus to Edit without saving", async () => {
+      const { user, onUpdate } = setup();
+      await user.click(screen.getByRole("button", { name: /edit lunch/i }));
+
+      await user.keyboard("{Escape}");
+
+      expect(onUpdate).not.toHaveBeenCalled();
+      expect(screen.queryByRole("form", { name: /edit/i })).toBeNull();
+      expect(screen.getByRole("button", { name: /edit lunch/i })).toHaveFocus();
+    });
+  });
+
   describe("deleting", () => {
     const setup = (onDelete = vi.fn((): Result<void> => ok(undefined))) => {
       const user = userEvent.setup();

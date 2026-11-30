@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { buildDecision, type DecisionInput } from "@/lib/decision";
+import { buildDecision, rebuildDecision, type DecisionInput } from "@/lib/decision";
 import {
   createLocalStorageRepository,
   STORAGE_KEYS,
@@ -35,6 +35,8 @@ export interface AppActions {
   setActiveCurrency(currency: Currency): Result<Settings>;
   addTag(name: string): Result<Tag>;
   recordDecision(input: DecisionInput): Result<Decision>;
+  /** Edits a saved decision. Its id, date and (same-currency) rate snapshot are kept. */
+  updateDecision(id: string, input: DecisionInput): Result<Decision>;
   deleteDecision(id: string): Result<void>;
 }
 
@@ -158,6 +160,23 @@ export function AppDataProvider({
         const built = buildDecision(input, currentSettings(repo), new Date(), newId());
         if (!built.ok) return built;
         const saved = repo.saveDecision(built.value);
+        if (saved.ok) setData(load(repo));
+        return saved;
+      },
+
+      updateDecision(id, input) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        // Read storage rather than state, so an edit never rests on a stale copy.
+        const stored = repo.listDecisions();
+        if (!stored.ok) return stored;
+        const existing = stored.value.find((d) => d.id === id);
+        if (!existing) {
+          return fail("That decision was not found. It may have been deleted in another tab.");
+        }
+        const rebuilt = rebuildDecision(existing, input, currentSettings(repo));
+        if (!rebuilt.ok) return rebuilt;
+        const saved = repo.updateDecision(rebuilt.value);
         if (saved.ok) setData(load(repo));
         return saved;
       },

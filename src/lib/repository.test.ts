@@ -86,6 +86,38 @@ describe("localStorage repository", () => {
     });
   });
 
+  describe("updating decisions", () => {
+    it("replaces a saved decision in place, keeping its position", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const other = { ...decision, id: "d2" };
+      repo.saveDecision(decision);
+      repo.saveDecision(other);
+
+      const result = repo.updateDecision({ ...decision, title: "Latte" });
+
+      expect(result.ok).toBe(true);
+      const list = repo.listDecisions();
+      expect(list.ok && list.value.map((d) => d.id)).toEqual(["d1", "d2"]);
+      expect(list.ok && list.value[0].title).toBe("Latte");
+    });
+
+    it("fails when the decision does not exist", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      const result = repo.updateDecision(decision);
+      expect(result.ok).toBe(false);
+      expect(!result.ok && result.error).toMatch(/not found|no longer/i);
+    });
+
+    it("rejects an invalid decision and leaves storage untouched", () => {
+      const repo = createLocalStorageRepository(localStorage);
+      repo.saveDecision(decision);
+      const result = repo.updateDecision({ ...decision, priceMinor: -5 });
+      expect(result.ok).toBe(false);
+      const list = repo.listDecisions();
+      expect(list.ok && list.value[0].priceMinor).toBe(450);
+    });
+  });
+
   describe("settings", () => {
     it("returns null when no settings are stored", () => {
       const repo = createLocalStorageRepository(localStorage);

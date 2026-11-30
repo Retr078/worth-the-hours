@@ -86,6 +86,17 @@ function splitNumber(text: string, exponent: number): Result<NumberParts> {
   });
 }
 
+/**
+ * Writes minor units as plain text for an input field, e.g. 1250 USD -> "12.50".
+ * No grouping and no symbol, so parseMoney reads it back to the same amount.
+ */
+export function formatMoneyInput(amountMinor: number, currency: Currency): string {
+  const exponent = minorUnitExponent(currency);
+  if (exponent === 0) return String(amountMinor);
+  const digits = String(amountMinor).padStart(exponent + 1, "0");
+  return `${digits.slice(0, -exponent)}.${digits.slice(-exponent)}`;
+}
+
 /** Formats minor units for display, e.g. 123456 USD -> "$1,234.56". */
 export function formatMoney(
   amountMinor: number,
