@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useAppData } from "./AppDataProvider";
+import { LiveMessage } from "./LiveMessage";
 import { NavBar } from "./NavBar";
 import { MAIN_CONTENT_ID } from "./SkipLink";
 import { OnboardingView } from "./views";
@@ -14,6 +15,13 @@ import { OnboardingView } from "./views";
 export function AppShell({ children }: { children: ReactNode }) {
   const { status, settings } = useAppData();
   const needsSetup = status === "ready" && !settings?.profile;
+  const [restored, setRestored] = useState(false);
+
+  // Restoring during setup removes the setup screen, taking focus and the
+  // panel's own message with it, so both are handled out here.
+  useEffect(() => {
+    if (restored && !needsSetup) document.getElementById(MAIN_CONTENT_ID)?.focus();
+  }, [restored, needsSetup]);
 
   return (
     <>
@@ -23,7 +31,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         tabIndex={-1}
         className="mx-auto w-full max-w-2xl flex-1 px-4 pb-28 pt-6 outline-none md:pb-10 md:pt-8"
       >
-        {needsSetup ? <OnboardingView /> : children}
+        <LiveMessage kind="status" className="mb-4">
+          {restored && !needsSetup ? "Your save file was restored." : null}
+        </LiveMessage>
+        {needsSetup ? <OnboardingView onRestored={() => setRestored(true)} /> : children}
       </main>
     </>
   );

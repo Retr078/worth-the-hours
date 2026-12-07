@@ -16,9 +16,10 @@ import {
   STORAGE_KEYS,
   type Repository,
 } from "@/lib/repository";
+import { createBackup, type BackupData } from "@/lib/backup";
 import type { Currency } from "@/lib/currency";
 import { newId } from "@/lib/id";
-import { fail, type Result } from "@/lib/result";
+import { fail, ok, type Result } from "@/lib/result";
 import { withActiveCurrency } from "@/lib/settings";
 import type { Decision, Settings, Tag } from "@/lib/types";
 
@@ -41,6 +42,10 @@ export interface AppActions {
   /** Records how a past decision turned out. "Bought anyway" turns a skip into a buy. */
   answerFollowUp(id: string, choice: FollowUpChoice): Result<Decision>;
   deleteDecision(id: string): Result<void>;
+  /** The text of a save file holding everything stored. */
+  exportBackup(): Result<string>;
+  /** Replaces everything stored with the contents of a save file. */
+  importBackup(data: BackupData): Result<void>;
 }
 
 export interface AppData extends Snapshot, AppActions {}
@@ -198,6 +203,31 @@ export function AppDataProvider({
         const saved = repo.updateDecision(answered.value);
         if (saved.ok) setData(load(repo));
         return saved;
+      },
+
+      exportBackup() {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const settings = repo.getSettings();
+        if (!settings.ok) return settings;
+        const tags = repo.listTags();
+        if (!tags.ok) return tags;
+        const decisions = repo.listDecisions();
+        if (!decisions.ok) return decisions;
+        return ok(
+          createBackup(
+            { settings: settings.value, tags: tags.value, decisions: decisions.value },
+            new Date(),
+          ),
+        );
+      },
+
+      importBackup(data) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const replaced = repo.replaceAll(data);
+        if (replaced.ok) setData(load(repo));
+        return replaced;
       },
 
       deleteDecision(id) {

@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { useAppData } from "./AppDataProvider";
+import { BackupPanel } from "./BackupPanel";
 import { DecisionForm } from "./DecisionForm";
 import { FollowUpCard } from "./FollowUpCard";
 import { dueFollowUps } from "@/lib/followup";
@@ -95,17 +96,28 @@ export function AnalyticsView() {
 }
 
 export function SettingsView() {
-  const { settings, saveSettings } = useAppData();
+  const { settings, saveSettings, exportBackup, importBackup } = useAppData();
+  // The form copies settings when it mounts, so a restore has to remount it.
+  const [restores, setRestores] = useState(0);
   return (
     <Page title="Settings">
-      <SettingsForm settings={settings} onSave={saveSettings} />
+      <SettingsForm key={restores} settings={settings} onSave={saveSettings} />
+      <BackupPanel
+        onExport={exportBackup}
+        onImport={(data) => {
+          const result = importBackup(data);
+          if (result.ok) setRestores((n) => n + 1);
+          return result;
+        }}
+      />
     </Page>
   );
 }
 
 /** First-use setup: name, time zone and pay, from which the hourly rate is worked out. */
-export function OnboardingView() {
-  const { settings, saveSettings } = useAppData();
+export function OnboardingView({ onRestored }: { onRestored?: () => void }) {
+  const { settings, decisions, saveSettings, exportBackup, importBackup } = useAppData();
+  const [restores, setRestores] = useState(0);
   return (
     <Page title="Welcome to Time-Cost">
       <p>
@@ -113,7 +125,25 @@ export function OnboardingView() {
         name, where you are, and what you earn. Enter an hourly rate, or your monthly income
         and we will work out the hourly rate for you.
       </p>
-      <SettingsForm settings={settings} onSave={saveSettings} variant="onboarding" />
+      <SettingsForm
+        key={restores}
+        settings={settings}
+        onSave={saveSettings}
+        variant="onboarding"
+      />
+      {/* Someone who cleared their browser lands here, so restoring must be possible. */}
+      <BackupPanel
+        // Older data can reach this screen, so let it be saved before it is replaced.
+        onExport={decisions.length > 0 ? exportBackup : undefined}
+        onImport={(data) => {
+          const result = importBackup(data);
+          if (result.ok) {
+            setRestores((n) => n + 1);
+            onRestored?.();
+          }
+          return result;
+        }}
+      />
     </Page>
   );
 }

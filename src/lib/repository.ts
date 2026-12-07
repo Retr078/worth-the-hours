@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { BackupData } from "./backup";
 import { newId } from "./id";
 import { fail, ok, type Result } from "./result";
 import { decisionSchema, settingsSchema, tagSchema } from "./schemas";
@@ -36,6 +37,8 @@ export interface Repository {
   saveSettings(settings: Settings): Result<Settings>;
   listTags(): Result<Tag[]>;
   addTag(name: string): Result<Tag>;
+  /** Swaps everything stored for `data`. On failure the old data is put back. */
+  replaceAll(data: BackupData): Result<void>;
 }
 
 const decisionsSchema = z.array(decisionSchema);
@@ -151,6 +154,39 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
     },
 
     listTags: loadTags,
+
+    replaceAll(data) {
+      const keys = Object.values(STORAGE_KEYS);
+      const next: Record<string, unknown> = {
+        [STORAGE_KEYS.settings]: data.settings,
+        [STORAGE_KEYS.tags]: data.tags,
+        [STORAGE_KEYS.decisions]: data.decisions,
+      };
+      let previous: [string, string | null][];
+      try {
+        previous = keys.map((key) => [key, store.getItem(key)]);
+      } catch {
+        return fail("Could not read the current data, so nothing was changed.");
+      }
+      try {
+        for (const key of keys) {
+          if (next[key] === null) store.removeItem(key);
+          else store.setItem(key, JSON.stringify(next[key]));
+        }
+        return ok(undefined);
+      } catch {
+        try {
+          // Clear first, so the old values have room to fit again.
+          keys.forEach((key) => store.removeItem(key));
+          for (const [key, value] of previous) {
+            if (value !== null) store.setItem(key, value);
+          }
+        } catch {
+          return fail("Restoring failed and the old data could not be put back. Keep your save file.");
+        }
+        return fail("Could not restore the save file. Browser storage may be full or blocked.");
+      }
+    },
 
     addTag(name) {
       const parsed = tagSchema.safeParse({ id: newId(), name });

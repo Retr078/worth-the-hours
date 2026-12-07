@@ -154,7 +154,7 @@ describe("SettingsView", () => {
 
     await user.type(await screen.findByLabelText(/your name/i), "Sam");
     await user.type(screen.getByLabelText(/hourly rate/i), "30");
-    await user.click(screen.getByRole("button", { name: /save/i }));
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
 
     await waitFor(() =>
       expect(JSON.parse(store.getItem(STORAGE_KEYS.settings)!).rates.USD.hourlyRateMinor).toBe(
