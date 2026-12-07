@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { followUpLabel } from "@/lib/followup";
 import { formatHours } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
 import type { DecisionInput } from "@/lib/decision";
@@ -168,6 +169,12 @@ export function HistoryList({ decisions, tags, onDelete, onUpdate, timeZone }: P
                       >
                         {bought ? "Bought" : "Skipped"}
                       </span>
+                      {followUpLabel(decision) && (
+                        <span className="text-zinc-600 dark:text-zinc-400">
+                          {" · "}
+                          <span>{followUpLabel(decision)}</span>
+                        </span>
+                      )}
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-2">

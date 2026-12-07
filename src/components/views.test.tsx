@@ -47,6 +47,35 @@ function renderWith(store: KeyValueStore, ui: React.ReactNode) {
   );
 }
 
+describe("DecideView follow-up", () => {
+  const stored = (decisions: Decision[]) =>
+    memoryStore({
+      [STORAGE_KEYS.settings]: JSON.stringify(withProfile),
+      [STORAGE_KEYS.decisions]: JSON.stringify(decisions),
+    });
+
+  it("asks about a decision made over a week ago, saves the answer, then stops asking", async () => {
+    const user = userEvent.setup();
+    const store = stored([{ ...decision, outcome: "skip" }]);
+    renderWith(store, <DecideView />);
+
+    expect(await screen.findByRole("heading", { name: /looking back/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "I bought it anyway" }));
+
+    expect(screen.queryByRole("heading", { name: /looking back/i })).toBeNull();
+    const saved = JSON.parse(store.getItem(STORAGE_KEYS.decisions) ?? "[]");
+    expect(saved[0]).toMatchObject({ outcome: "buy", followUp: { choice: "bought-anyway" } });
+  });
+
+  it("does not ask about a decision made today", async () => {
+    const store = stored([{ ...decision, createdAt: new Date().toISOString() }]);
+    renderWith(store, <DecideView />);
+
+    expect(await screen.findByRole("button", { name: /skip/i })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /looking back/i })).toBeNull();
+  });
+});
+
 describe("DecideView", () => {
   it("shows the decision form once data has loaded", async () => {
     renderWith(

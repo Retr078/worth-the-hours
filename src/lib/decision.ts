@@ -85,9 +85,14 @@ export function rebuildDecision(
   );
   if (!hours.ok) return hours;
 
+  // A follow-up describes the outcome it was given for, so changing the
+  // outcome by hand drops it rather than leave the two disagreeing.
+  const followUp = data.outcome === existing.outcome ? existing.followUp : undefined;
+
   const decision = decisionSchema.safeParse({
     ...existing,
     ...data,
+    followUp,
     hourlyRateAtDecisionMinor: rateMinor,
     hoursCost: hours.value,
   });

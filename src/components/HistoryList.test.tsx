@@ -70,6 +70,22 @@ describe("HistoryList", () => {
     expect(screen.getByText(/untagged/i)).toBeInTheDocument();
   });
 
+  it("shows how a decision turned out once the user has looked back", () => {
+    const answered: Decision = {
+      ...base,
+      outcome: "buy",
+      followUp: { choice: "regret", answeredAt: "2026-06-25T00:00:00.000Z" },
+    };
+    render(<HistoryList decisions={[answered]} tags={tags} onDelete={() => ok(undefined)} />);
+    expect(screen.getByText("Regretted")).toBeInTheDocument();
+  });
+
+  it("shows nothing extra before the user has looked back", () => {
+    render(<HistoryList decisions={[base]} tags={tags} onDelete={() => ok(undefined)} />);
+    expect(screen.queryByText("Regretted")).toBeNull();
+    expect(screen.queryByText("Worth it")).toBeNull();
+  });
+
   describe("editing", () => {
     const setup = (onUpdate = vi.fn((): Result<Decision> => ok(base))) => {
       const user = userEvent.setup();

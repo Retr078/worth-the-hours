@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { useAppData } from "./AppDataProvider";
 import { DecisionForm } from "./DecisionForm";
+import { FollowUpCard } from "./FollowUpCard";
+import { dueFollowUps } from "@/lib/followup";
 import { timeZoneFor } from "@/lib/settings";
 import { HistoryList } from "./HistoryList";
 import { SettingsForm } from "./SettingsForm";
@@ -21,6 +23,20 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/**
+ * Kept apart from DecideView because it reads the clock. Page only renders its
+ * children once data has loaded in the browser, so this never runs while the
+ * page is prerendered, where the current time would be baked into the HTML.
+ */
+function DueFollowUps() {
+  const { settings, decisions, answerFollowUp } = useAppData();
+  // Fixed when the page opens: follow-ups are counted in whole days, so it need not tick.
+  const [now] = useState(() => new Date());
+  const timeZone = timeZoneFor(settings);
+  const due = useMemo(() => dueFollowUps(decisions, now, timeZone), [decisions, now, timeZone]);
+  return <FollowUpCard due={due} onAnswer={answerFollowUp} />;
+}
+
 export function DecideView() {
   const { settings, tags, recordDecision, addTag, setActiveCurrency } = useAppData();
   return (
@@ -28,6 +44,7 @@ export function DecideView() {
       {settings?.profile && (
         <p className="text-zinc-600 dark:text-zinc-400">Hi, {settings.profile.name}.</p>
       )}
+      <DueFollowUps />
       <DecisionForm
         settings={settings}
         tags={tags}

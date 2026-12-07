@@ -133,6 +133,24 @@ describe("rebuildDecision", () => {
     expect(result.ok && result.value.outcome).toBe("buy");
   });
 
+  describe("with a recorded follow-up", () => {
+    const followed: Decision = {
+      ...existing,
+      outcome: "buy",
+      followUp: { choice: "regret", answeredAt: "2026-02-01T00:00:00.000Z" },
+    };
+
+    it("keeps the follow-up when the outcome stays the same", () => {
+      const result = rebuildDecision(followed, { ...input, outcome: "buy" }, settings);
+      expect(result.ok && result.value.followUp?.choice).toBe("regret");
+    });
+
+    it("clears the follow-up when the outcome changes, so the two never disagree", () => {
+      const result = rebuildDecision(followed, { ...input, outcome: "skip" }, settings);
+      expect(result.ok && result.value.followUp).toBeUndefined();
+    });
+  });
+
   it("rejects invalid input", () => {
     expect(rebuildDecision(existing, { ...input, title: " " }, settings).ok).toBe(false);
     expect(rebuildDecision(existing, { ...input, priceMinor: 0 }, settings).ok).toBe(false);

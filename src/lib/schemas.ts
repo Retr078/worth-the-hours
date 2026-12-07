@@ -17,12 +17,27 @@ export const decisionInputSchema = z.object({
   outcome: outcomeSchema,
 });
 
+/** What the user said when they looked back at a decision. */
+export const followUpChoiceSchema = z.enum([
+  "still-skipped",
+  "bought-anyway",
+  "worth-it",
+  "regret",
+]);
+
+export const followUpSchema = z.object({
+  choice: followUpChoiceSchema,
+  answeredAt: z.iso.datetime(),
+});
+
 /** A saved decision, with the rate snapshot taken at decision time. */
 export const decisionSchema = decisionInputSchema.extend({
   id: z.string().min(1),
   hourlyRateAtDecisionMinor: positiveInt,
   hoursCost: z.number().nonnegative(),
   createdAt: z.iso.datetime(),
+  /** Missing until the user answers the follow-up; older saved data has none. */
+  followUp: followUpSchema.optional(),
 });
 
 export const tagSchema = z.object({

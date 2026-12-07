@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { buildDecision, rebuildDecision, type DecisionInput } from "@/lib/decision";
+import { applyFollowUp, type FollowUpChoice } from "@/lib/followup";
 import {
   createLocalStorageRepository,
   STORAGE_KEYS,
@@ -37,6 +38,8 @@ export interface AppActions {
   recordDecision(input: DecisionInput): Result<Decision>;
   /** Edits a saved decision. Its id, date and (same-currency) rate snapshot are kept. */
   updateDecision(id: string, input: DecisionInput): Result<Decision>;
+  /** Records how a past decision turned out. "Bought anyway" turns a skip into a buy. */
+  answerFollowUp(id: string, choice: FollowUpChoice): Result<Decision>;
   deleteDecision(id: string): Result<void>;
 }
 
@@ -177,6 +180,22 @@ export function AppDataProvider({
         const rebuilt = rebuildDecision(existing, input, currentSettings(repo));
         if (!rebuilt.ok) return rebuilt;
         const saved = repo.updateDecision(rebuilt.value);
+        if (saved.ok) setData(load(repo));
+        return saved;
+      },
+
+      answerFollowUp(id, choice) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const stored = repo.listDecisions();
+        if (!stored.ok) return stored;
+        const existing = stored.value.find((d) => d.id === id);
+        if (!existing) {
+          return fail("That decision was not found. It may have been deleted in another tab.");
+        }
+        const answered = applyFollowUp(existing, choice, new Date());
+        if (!answered.ok) return answered;
+        const saved = repo.updateDecision(answered.value);
         if (saved.ok) setData(load(repo));
         return saved;
       },

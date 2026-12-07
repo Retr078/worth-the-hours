@@ -180,6 +180,56 @@ describe("AppDataProvider", () => {
     });
   });
 
+  it("records a follow-up answer, and 'bought anyway' turns a skip into a buy", async () => {
+    const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    act(() => {
+      result.current.recordDecision({
+        title: "Shoes",
+        priceMinor: 10000,
+        currency: "USD",
+        tagId: result.current.tags[0].id,
+        outcome: "skip",
+      });
+    });
+    const id = result.current.decisions[0].id;
+
+    let answered;
+    act(() => {
+      answered = result.current.answerFollowUp(id, "bought-anyway");
+    });
+
+    expect(answered).toMatchObject({ ok: true });
+    expect(result.current.decisions[0]).toMatchObject({
+      id,
+      outcome: "buy",
+      hoursCost: 5,
+      followUp: { choice: "bought-anyway" },
+    });
+
+    // A second answer is refused, and storage keeps the first.
+    let again;
+    act(() => {
+      again = result.current.answerFollowUp(id, "regret");
+    });
+    expect(again).toMatchObject({ ok: false });
+    expect(result.current.decisions[0].followUp?.choice).toBe("bought-anyway");
+  });
+
+  it("refuses a follow-up answer for a decision that no longer exists", async () => {
+    const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    let outcome;
+    act(() => {
+      outcome = result.current.answerFollowUp("missing", "still-skipped");
+    });
+    expect(outcome).toMatchObject({ ok: false });
+  });
+
   it("refuses to edit a decision that no longer exists", async () => {
     const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
     const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
