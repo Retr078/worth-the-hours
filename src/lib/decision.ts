@@ -1,4 +1,8 @@
+import { billsFor, effectiveRate } from "./bills";
+import { dayKey, dayPartsOf } from "./calendar";
+import { timestampFor } from "./decision-date";
 import { hoursCost } from "./hours";
+import { timeZoneFor } from "./settings";
 import { fail, ok, type Result } from "./result";
 import { decisionInputSchema, decisionSchema } from "./schemas";
 import type { Decision, Settings } from "./types";
@@ -10,6 +14,8 @@ export type DecisionInput = {
   currency: Decision["currency"];
   tagId: string;
   outcome: Decision["outcome"];
+  /** "YYYY-MM-DD" in the user's time zone. Left out means unchanged, or today. */
+  date?: string;
 };
 
 /**
@@ -28,23 +34,25 @@ export function buildDecision(
   }
   const data = parsed.data;
 
-  const rate = settings?.rates[data.currency];
-  if (!rate) {
-    return fail(`Set an hourly rate for ${data.currency} in Settings first.`);
-  }
+  const rate = effectiveRate(settings, data.currency);
+  if (!rate.ok) return rate;
 
   const hours = hoursCost(
     { amountMinor: data.priceMinor, currency: data.currency },
-    { amountMinor: rate.hourlyRateMinor, currency: data.currency },
+    { amountMinor: rate.value, currency: data.currency },
   );
   if (!hours.ok) return hours;
+
+  const createdAt = timestampFor(input.date, now, timeZoneFor(settings));
+  if (!createdAt.ok) return createdAt;
 
   const decision = decisionSchema.safeParse({
     ...data,
     id,
-    hourlyRateAtDecisionMinor: rate.hourlyRateMinor,
+    hourlyRateAtDecisionMinor: rate.value,
     hoursCost: hours.value,
-    createdAt: now.toISOString(),
+    rateBasis: billsFor(settings, data.currency).length ? "settled" : undefined,
+    createdAt: createdAt.value,
   });
   return decision.success
     ? ok(decision.data)
@@ -52,7 +60,7 @@ export function buildDecision(
 }
 
 /**
- * Applies an edit to a saved decision. The id and creation time never change.
+ * Applies an edit to a saved decision. The id never changes.
  * The rate snapshot is kept while the currency stays the same, so correcting a
  * typo does not rewrite history; a new currency snapshots that currency's
  * current rate, since the old snapshot does not apply to it.
@@ -61,6 +69,7 @@ export function rebuildDecision(
   existing: Decision,
   input: DecisionInput,
   settings: Settings | null,
+  now: Date = new Date(),
 ): Result<Decision> {
   const parsed = decisionInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -69,14 +78,14 @@ export function rebuildDecision(
   const data = parsed.data;
 
   let rateMinor: number;
+  let rateBasis = existing.rateBasis;
   if (data.currency === existing.currency) {
     rateMinor = existing.hourlyRateAtDecisionMinor;
   } else {
-    const rate = settings?.rates[data.currency];
-    if (!rate) {
-      return fail(`Set an hourly rate for ${data.currency} in Settings first.`);
-    }
-    rateMinor = rate.hourlyRateMinor;
+    const rate = effectiveRate(settings, data.currency);
+    if (!rate.ok) return rate;
+    rateMinor = rate.value;
+    rateBasis = billsFor(settings, data.currency).length ? "settled" : undefined;
   }
 
   const hours = hoursCost(
@@ -85,6 +94,15 @@ export function rebuildDecision(
   );
   if (!hours.ok) return hours;
 
+  // The exact time is kept unless the day itself is changed.
+  const zone = timeZoneFor(settings);
+  let createdAt = existing.createdAt;
+  if (input.date && input.date !== dayKey(dayPartsOf(new Date(createdAt), zone))) {
+    const moved = timestampFor(input.date, now, zone);
+    if (!moved.ok) return moved;
+    createdAt = moved.value;
+  }
+
   // A follow-up describes the outcome it was given for, so changing the
   // outcome by hand drops it rather than leave the two disagreeing.
   const followUp = data.outcome === existing.outcome ? existing.followUp : undefined;
@@ -92,7 +110,9 @@ export function rebuildDecision(
   const decision = decisionSchema.safeParse({
     ...existing,
     ...data,
+    createdAt,
     followUp,
+    rateBasis,
     hourlyRateAtDecisionMinor: rateMinor,
     hoursCost: hours.value,
   });

@@ -1,3 +1,4 @@
+import { effectiveRate } from "./bills";
 import { describe, expect, it } from "vitest";
 import {
   applyRate,
@@ -10,6 +11,7 @@ import {
   withActiveCurrency,
   withProfile,
   type RateFormValues,
+  invalidProfileField,
 } from "./settings";
 import { browserTimeZone } from "./calendar";
 import type { Settings } from "./types";
@@ -235,10 +237,10 @@ describe("profile", () => {
   });
 
   it("starts the form from the saved profile, or from this browser's zone", () => {
-    expect(profileFormValues(null)).toEqual({ name: "", timeZone: browserTimeZone() });
+    expect(profileFormValues(null)).toEqual({ name: "", timeZone: browserTimeZone(), workType: "" });
     expect(
       profileFormValues({ activeCurrency: "USD", rates: {}, profile: { name: "Sam", timeZone: "UTC" } }),
-    ).toEqual({ name: "Sam", timeZone: "UTC" });
+    ).toEqual({ name: "Sam", timeZone: "UTC", workType: "full" });
   });
 
   it("uses the saved zone for dates, falling back to the browser's", () => {
@@ -284,5 +286,47 @@ describe("invalidRateField", () => {
     expect(
       invalidRateField(values({ mode: "hourly", amountText: "20", hoursPerDayText: "x" })),
     ).toBeNull();
+  });
+});
+
+describe("full time and part time", () => {
+  const part = {
+    currency: "USD",
+    mode: "hourly",
+    amountText: "20",
+    hoursPerDayText: "4",
+    weekdaysPerMonthText: "20",
+    partTime: true,
+  } as const;
+
+  it("asks for the choice when it is left blank", () => {
+    const values = { name: "Sam", timeZone: "UTC", workType: "" } as const;
+    expect(buildProfile(values)).toEqual({ ok: false, error: "Choose full time or part time." });
+    expect(invalidProfileField(values)).toBe("workType");
+  });
+
+  it("keeps a part-time schedule with an hourly rate and reads it back", () => {
+    const built = buildRateConfig(part);
+    expect(built.ok && built.value.source).toEqual({ mode: "hourly", hoursPerDay: 4, weekdaysPerMonth: 20 });
+    if (!built.ok) return;
+    const saved = applyRate(null, "USD", built.value);
+    expect(rateFormValues(saved, "USD")).toMatchObject({ hoursPerDayText: "4", weekdaysPerMonthText: "20" });
+  });
+
+  it("requires the hours of a part-time worker", () => {
+    const blank = { ...part, hoursPerDayText: "" };
+    expect(buildRateConfig(blank).ok).toBe(false);
+    expect(invalidRateField(blank)).toBe("hours");
+  });
+
+  it("spreads bills over the part-time hours", () => {
+    const built = buildRateConfig(part);
+    if (!built.ok) throw new Error(built.error);
+    const settings = {
+      ...applyRate(null, "USD", built.value),
+      bills: [{ id: "b", name: "Rent", amountMinor: 80000, currency: "USD" as const }],
+    };
+    // 80 hours a month, so $800 of bills is $10 an hour.
+    expect(effectiveRate(settings, "USD")).toEqual({ ok: true, value: 1000 });
   });
 });

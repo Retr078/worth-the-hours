@@ -44,7 +44,7 @@ describe("HistoryList", () => {
         onDelete={() => ok(undefined)}
       />,
     );
-    expect(screen.getByText(/skipped/i)).toBeInTheDocument();
+    expect(within(screen.getByRole("listitem")).getByText(/skipped/i)).toBeInTheDocument();
   });
 
   it("lists the newest decision first without mutating the input", () => {
@@ -67,7 +67,7 @@ describe("HistoryList", () => {
         onDelete={() => ok(undefined)}
       />,
     );
-    expect(screen.getByText(/untagged/i)).toBeInTheDocument();
+    expect(within(screen.getByRole("listitem")).getByText(/untagged/i)).toBeInTheDocument();
   });
 
   it("shows how a decision turned out once the user has looked back", () => {

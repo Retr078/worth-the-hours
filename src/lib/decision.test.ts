@@ -157,3 +157,42 @@ describe("rebuildDecision", () => {
     expect(rebuildDecision(existing, { ...input, tagId: "" }, settings).ok).toBe(false);
   });
 });
+
+describe("choosing the date", () => {
+  const settings = {
+    activeCurrency: "USD" as const,
+    rates: { USD: { hourlyRateMinor: 2000, source: { mode: "hourly" as const } } },
+    profile: { name: "Sam", timeZone: "Asia/Tokyo" },
+  };
+  const input = { title: "Tea", priceMinor: 500, currency: "USD" as const, tagId: "t1", outcome: "buy" as const };
+  // 23:00 UTC on the 15th is already the 16th in Tokyo.
+  const now = new Date("2026-06-15T23:00:00.000Z");
+  const make = (date?: string) => buildDecision({ ...input, date }, settings, now, "id");
+
+  it("uses the current moment for today or no date", () => {
+    for (const date of [undefined, "", "2026-06-16"]) {
+      const result = make(date);
+      expect(result.ok && result.value.createdAt).toBe(now.toISOString());
+    }
+  });
+
+  it("uses midday in the user's zone for an earlier day", () => {
+    const result = make("2026-06-15");
+    expect(result.ok && result.value.createdAt).toBe("2026-06-15T03:00:00.000Z");
+  });
+
+  it("rejects future and impossible dates", () => {
+    expect(make("2026-06-17").ok).toBe(false);
+    expect(make("2026-02-30").ok).toBe(false);
+    expect(make("1999-01-01").ok).toBe(false);
+  });
+
+  it("moves a date on edit, and otherwise keeps the exact time", () => {
+    const made = make();
+    if (!made.ok) throw new Error(made.error);
+    const same = rebuildDecision(made.value, { ...input, date: "2026-06-16" }, settings, now);
+    expect(same.ok && same.value.createdAt).toBe(now.toISOString());
+    const moved = rebuildDecision(made.value, { ...input, date: "2026-06-01" }, settings, now);
+    expect(moved.ok && moved.value.createdAt).toBe("2026-06-01T03:00:00.000Z");
+  });
+});

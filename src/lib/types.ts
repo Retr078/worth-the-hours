@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { Currency } from "./currency";
 import type {
+  billSchema,
   decisionSchema,
   profileSchema,
   rateConfigSchema,
@@ -16,6 +17,7 @@ export interface Money {
 
 export type Outcome = "buy" | "skip";
 
+export type Bill = z.infer<typeof billSchema>;
 export type Tag = z.infer<typeof tagSchema>;
 export type RateConfig = z.infer<typeof rateConfigSchema>;
 export type Profile = z.infer<typeof profileSchema>;

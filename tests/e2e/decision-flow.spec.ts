@@ -12,6 +12,7 @@ test("a new user completes setup, decides on two purchases and finds them in his
   await page.getByLabel("Your name").fill("Sam");
   await page.getByLabel("Time zone").selectOption("UTC");
   await page.getByLabel(/hourly rate/i).fill("20");
+  await page.getByRole("radio", { name: "Full time" }).check();
   await page.getByRole("button", { name: "Get started" }).click();
   await expect(page.getByText("Hi, Sam.")).toBeVisible();
 

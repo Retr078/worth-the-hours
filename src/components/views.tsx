@@ -1,15 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { useAppData } from "./AppDataProvider";
 import { BackupPanel } from "./BackupPanel";
+import { BillsPanel } from "./BillsPanel";
+import { beforeBills, billsFor } from "@/lib/bills";
 import { DecisionForm } from "./DecisionForm";
 import { FollowUpCard } from "./FollowUpCard";
 import { dueFollowUps } from "@/lib/followup";
 import { timeZoneFor } from "@/lib/settings";
 import { HistoryList } from "./HistoryList";
 import { SettingsForm } from "./SettingsForm";
+import { TagsPanel } from "./TagsPanel";
 import { LiveMessage } from "./LiveMessage";
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
@@ -46,6 +50,14 @@ export function DecideView() {
         <p className="text-zinc-600 dark:text-zinc-400">Hi, {settings.profile.name}.</p>
       )}
       <DueFollowUps />
+      {settings && billsFor(settings, settings.activeCurrency).length === 0 && (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <Link href="/settings" className="font-semibold underline">
+            Add your monthly bills
+          </Link>{" "}
+          to see what purchases cost from the money you have left.
+        </p>
+      )}
       <DecisionForm
         settings={settings}
         tags={tags}
@@ -96,12 +108,43 @@ export function AnalyticsView() {
 }
 
 export function SettingsView() {
-  const { settings, saveSettings, exportBackup, importBackup } = useAppData();
+  const {
+    settings,
+    decisions,
+    saveSettings,
+    saveBill,
+    removeBill,
+    resolveBeforeBills,
+    tags,
+    renameTag,
+    deleteTag,
+    exportBackup,
+    importBackup,
+  } = useAppData();
   // The form copies settings when it mounts, so a restore has to remount it.
   const [restores, setRestores] = useState(0);
   return (
     <Page title="Settings">
       <SettingsForm key={restores} settings={settings} onSave={saveSettings} />
+      {settings && (
+        <BillsPanel
+          key={`${settings.activeCurrency}-${restores}`}
+          settings={settings}
+          unadjusted={beforeBills(decisions, settings.activeCurrency).length}
+          onSave={saveBill}
+          onRemove={removeBill}
+          onResolve={resolveBeforeBills}
+        />
+      )}
+      <TagsPanel
+        tags={tags}
+        uses={decisions.reduce(
+          (counts, d) => counts.set(d.tagId, (counts.get(d.tagId) ?? 0) + 1),
+          new Map<string, number>(),
+        )}
+        onRename={renameTag}
+        onDelete={deleteTag}
+      />
       <BackupPanel
         onExport={exportBackup}
         onImport={(data) => {

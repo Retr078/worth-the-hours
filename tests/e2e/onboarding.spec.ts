@@ -12,6 +12,7 @@ test("works out the hourly rate from monthly income during first-use setup", asy
   await page.getByLabel(/monthly income/i).fill("3500");
   await page.getByLabel("Working days per month").fill("21");
   await expect(page.getByText(/\$20\.83 per hour/)).toBeVisible();
+  await page.getByRole("radio", { name: "Full time" }).check();
   await page.getByRole("button", { name: "Get started" }).click();
 
   // The app opens, and the derived rate is what the preview uses (100 / 20.83 = 4h 48m).
@@ -27,6 +28,7 @@ test("asks for setup only once, and keeps the answers after a reload", async ({ 
   await page.getByLabel("Your name").fill("Sam");
   await page.getByLabel("Time zone").selectOption("Europe/Berlin");
   await page.getByLabel(/hourly rate/i).fill("20");
+  await page.getByRole("radio", { name: "Full time" }).check();
   await page.getByRole("button", { name: "Get started" }).click();
   await expect(page.getByText("Hi, Sam.")).toBeVisible();
 
@@ -49,6 +51,7 @@ test("setup comes first on every page, not only the home page", async ({ page })
 test("will not start without a name and points at the field", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel(/hourly rate/i).fill("20");
+  await page.getByRole("radio", { name: "Full time" }).check();
   await page.getByRole("button", { name: "Get started" }).click();
 
   await expect(page.getByRole("alert").filter({ hasText: /enter your name/i })).toBeVisible();
@@ -63,6 +66,7 @@ test("marks only the schedule field that is wrong when income is monthly", async
   await page.getByRole("radio", { name: "Per month" }).check();
   await page.getByLabel(/monthly income/i).fill("3500");
   await page.getByLabel("Hours per day").fill("30");
+  await page.getByRole("radio", { name: "Full time" }).check();
   await page.getByRole("button", { name: "Get started" }).click();
 
   await expect(page.getByLabel("Hours per day")).toHaveAttribute("aria-invalid", "true");
@@ -117,3 +121,17 @@ for (const scheme of ["light", "dark"] as const) {
     ).toEqual([]);
   });
 }
+
+test("asks part-time workers for their hours", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Your name").fill("Sam");
+  await page.getByLabel(/hourly rate/i).fill("20");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /full time or part time/i })).toBeVisible();
+
+  await page.getByRole("radio", { name: "Part time" }).check();
+  await page.getByLabel("Hours per day").fill("4");
+  await page.getByLabel("Working days per month").fill("12");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await expect(page.getByText("Hi, Sam.")).toBeVisible();
+});

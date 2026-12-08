@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { billsFor, effectiveRate } from "@/lib/bills";
+import { dayKey, dayPartsOf } from "@/lib/calendar";
+import { timeZoneFor } from "@/lib/settings";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import type { DecisionInput } from "@/lib/decision";
 import { formatHours, hoursCost } from "@/lib/hours";
@@ -22,7 +25,7 @@ const ERROR_ID = "decision-error";
 const PREVIEW_ID = "price-preview";
 
 /** Which input an error is about, so it can be marked invalid and linked. */
-type ErrorField = "title" | "price" | "tag" | "new-tag" | null;
+type ErrorField = "title" | "price" | "tag" | "new-tag" | "date" | null;
 
 interface Props {
   settings: Settings | null;
@@ -44,6 +47,8 @@ export function DecisionForm({
   const [priceText, setPriceText] = useState("");
   const [tagId, setTagId] = useState("");
   const [newTag, setNewTag] = useState("");
+  /** null until touched, meaning today; "" while cleared or incomplete. */
+  const [date, setDate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<ErrorField>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
@@ -51,7 +56,7 @@ export function DecisionForm({
   const [nonce, setNonce] = useState(0);
 
   const currency = settings?.activeCurrency ?? "USD";
-  const rate = settings?.rates[currency];
+  const rate = effectiveRate(settings, currency);
 
   const showError = (text: string, field: ErrorField = null) => {
     setError(text);
@@ -97,14 +102,15 @@ export function DecisionForm({
     </div>
   );
 
-  if (!rate) {
+  if (!rate.ok) {
     return (
       <div className={`${cardClass} space-y-4`}>
         {currencyPicker}
         <LiveMessage kind="error">{error}</LiveMessage>
         <p>
-          Set your hourly rate for {currency} to start. You can enter it directly or
-          work it out from your monthly income.
+          {settings?.rates[currency]
+            ? rate.error
+            : `Set your hourly rate for ${currency} to start. You can enter it directly or work it out from your monthly income.`}
         </p>
         <Link
           href="/settings"
@@ -120,7 +126,7 @@ export function DecisionForm({
   const hours = price.ok
     ? hoursCost(
         { amountMinor: price.value, currency },
-        { amountMinor: rate.hourlyRateMinor, currency },
+        { amountMinor: rate.value, currency },
       )
     : null;
 
@@ -138,10 +144,16 @@ export function DecisionForm({
     setConfirmation(null);
   };
 
+  const today = dayKey(dayPartsOf(new Date(), timeZoneFor(settings)));
+
   const decide = (outcome: Outcome) => {
     setConfirmation(null);
     if (!price.ok) {
       showError(price.error, "price");
+      return;
+    }
+    if (date === "" || (date && date > today)) {
+      showError(date ? "The date cannot be in the future." : "Enter a valid date.", "date");
       return;
     }
     const result = onRecord({
@@ -150,6 +162,7 @@ export function DecisionForm({
       currency,
       tagId,
       outcome,
+      ...(date ? { date } : {}),
     });
     if (!result.ok) {
       // The error text is not field-specific, so point at the first invalid input.
@@ -175,6 +188,8 @@ export function DecisionForm({
     clearError();
     setTitle("");
     setPriceText("");
+    // So the next purchase is not backdated by accident.
+    setDate(null);
   };
 
   const addTag = () => {
@@ -232,7 +247,8 @@ export function DecisionForm({
             <p className="mt-2 text-lg font-semibold">
               {formatHours(hours.value)} of work
               <span className="ml-2 text-sm font-normal text-zinc-600 dark:text-zinc-400">
-                at {formatMoney(rate.hourlyRateMinor, currency)}/hour
+                at {formatMoney(rate.value, currency)}/hour
+                {billsFor(settings, currency).length > 0 && " after bills"}
               </span>
             </p>
           )}
@@ -283,6 +299,24 @@ export function DecisionForm({
             Add tag
           </button>
         </div>
+      </div>
+
+      <div>
+        <label htmlFor="date" className={labelClass}>
+          Date
+        </label>
+        <input
+          id="date"
+          type="date"
+          max={today}
+          className={fieldClass}
+          value={date ?? today}
+          {...fieldError("date")}
+          onChange={(e) => edit(setDate)(e.target.value)}
+        />
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          Change this to log an earlier purchase. Your current rate is used.
+        </p>
       </div>
 
       <LiveMessage kind="error" id={ERROR_ID} nonce={nonce}>

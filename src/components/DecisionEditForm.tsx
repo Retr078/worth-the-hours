@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { browserTimeZone, dayKey, dayPartsOf } from "@/lib/calendar";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import type { DecisionInput } from "@/lib/decision";
 import { formatMoneyInput, parseMoney } from "@/lib/money";
@@ -10,7 +11,7 @@ import { LiveMessage } from "./LiveMessage";
 import { fieldClass, labelClass, primaryButton, secondaryButton } from "./ui";
 
 /** Which input an error is about, so it can be marked invalid and linked. */
-type ErrorField = "title" | "price" | "tag" | null;
+type ErrorField = "title" | "price" | "tag" | "date" | null;
 
 interface Props {
   decision: Decision;
@@ -18,10 +19,18 @@ interface Props {
   /** Returns the outcome; the form stays open and shows the error when it fails. */
   onSave: (input: DecisionInput) => Result<Decision>;
   onCancel: () => void;
+  /** The zone dates are counted in. Defaults to this browser's. */
+  timeZone?: string;
 }
 
 /** Edits a saved decision in place. Presentational: the caller does the saving. */
-export function DecisionEditForm({ decision, tags, onSave, onCancel }: Props) {
+export function DecisionEditForm({
+  decision,
+  tags,
+  onSave,
+  onCancel,
+  timeZone = browserTimeZone(),
+}: Props) {
   const uid = useId();
   const errorId = `${uid}-error`;
   const titleRef = useRef<HTMLInputElement>(null);
@@ -32,6 +41,8 @@ export function DecisionEditForm({ decision, tags, onSave, onCancel }: Props) {
     formatMoneyInput(decision.priceMinor, decision.currency),
   );
   const [tagId, setTagId] = useState(decision.tagId);
+  const savedDate = dayKey(dayPartsOf(new Date(decision.createdAt), timeZone));
+  const [date, setDate] = useState(savedDate);
   const [outcome, setOutcome] = useState<Outcome>(decision.outcome);
   const [error, setError] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<ErrorField>(null);
@@ -59,7 +70,19 @@ export function DecisionEditForm({ decision, tags, onSave, onCancel }: Props) {
       showError(price.error, "price");
       return;
     }
-    const result = onSave({ title, priceMinor: price.value, currency, tagId, outcome });
+    const latest = dayKey(dayPartsOf(new Date(), timeZone));
+    if (!date || date > latest) {
+      showError(date ? "The date cannot be in the future." : "Enter a valid date.", "date");
+      return;
+    }
+    const result = onSave({
+      title,
+      priceMinor: price.value,
+      currency,
+      tagId,
+      outcome,
+      ...(date !== savedDate ? { date } : {}),
+    });
     if (!result.ok) {
       // The message is not field-specific, so point at the first invalid input.
       showError(result.error, !title.trim() ? "title" : !tagId ? "tag" : null);
@@ -149,6 +172,21 @@ export function DecisionEditForm({ decision, tags, onSave, onCancel }: Props) {
             </option>
           ))}
         </select>
+      </div>
+
+      <div>
+        <label htmlFor={`${uid}-date`} className={labelClass}>
+          Date
+        </label>
+        <input
+          id={`${uid}-date`}
+          type="date"
+          max={dayKey(dayPartsOf(new Date(), timeZone))}
+          className={fieldClass}
+          value={date}
+          {...fieldError("date")}
+          onChange={(ev) => setDate(ev.target.value)}
+        />
       </div>
 
       <fieldset>

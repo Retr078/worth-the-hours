@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { billsFor, effectiveRate } from "@/lib/bills";
 import { listTimeZones } from "@/lib/calendar";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import { formatMoney } from "@/lib/money";
@@ -37,14 +38,32 @@ type Field = ProfileField | RateField;
 /** `field` is set when the typed values were rejected, not when storage failed. */
 type Message = { id: number; kind: "error" | "saved"; text: string; field?: Field | null };
 
+/** The form values for a currency; part-timers get blanks rather than full-time hours. */
+function initialRate(settings: Settings | null, currency: Currency, partTime: boolean) {
+  const values = rateFormValues(settings, currency);
+  return partTime && !settings?.rates[currency]?.source.hoursPerDay
+    ? { ...values, hoursPerDayText: "", weekdaysPerMonthText: "" }
+    : values;
+}
+
 export function SettingsForm({ settings, onSave, variant = "settings" }: Props) {
   const modeName = useId();
   const messageCount = useRef(0);
-  const [profile, setProfile] = useState<ProfileFormValues>(() => profileFormValues(settings));
+  const [profile, setProfile] = useState<ProfileFormValues>(() => {
+    const saved = profileFormValues(settings);
+    // Only first-time setup insists on an answer about full or part time.
+    return variant === "onboarding" ? saved : { ...saved, workType: saved.workType || "full" };
+  });
   const [values, setValues] = useState<RateFormValues>(() =>
-    rateFormValues(settings, settings?.activeCurrency ?? "USD"),
+    initialRate(
+      settings,
+      settings?.activeCurrency ?? "USD",
+      settings?.profile?.workType === "part",
+    ),
   );
   const [message, setMessage] = useState<Message | null>(null);
+  const workName = useId();
+  const partTime = profile.workType === "part";
 
   const zones = useMemo(
     () => [...new Set([...listTimeZones(), profile.timeZone])].sort(),
@@ -67,12 +86,29 @@ export function SettingsForm({ settings, onSave, variant = "settings" }: Props) 
   };
 
   const changeCurrency = (currency: Currency) => {
-    setValues(rateFormValues(settings, currency));
+    setValues(initialRate(settings, currency, partTime));
     setMessage(null);
   };
 
+  const changeWorkType = (workType: "full" | "part") => {
+    updateProfile({ workType });
+    const usual = rateFormValues(null, values.currency);
+    // Only swaps between the usual figures and blanks; typed hours are kept.
+    const swap = (text: string, usualText: string) => {
+      if (workType === "part") return text === usualText ? "" : text;
+      return text === "" ? usualText : text;
+    };
+    update({
+      hoursPerDayText: swap(values.hoursPerDayText, usual.hoursPerDayText),
+      weekdaysPerMonthText: swap(values.weekdaysPerMonthText, usual.weekdaysPerMonthText),
+    });
+  };
+
   const monthly = values.mode === "monthly";
-  const derived = monthly ? buildRateConfig(values) : null;
+  // Bills are spread over the hours worked, so then they must be editable too.
+  const needsSchedule = partTime || billsFor(settings, values.currency).length > 0;
+  const rateValues = { ...values, partTime: needsSchedule };
+  const derived = monthly ? buildRateConfig(rateValues) : null;
 
   /** aria attributes that tie one input to the validation error about it. */
   const fieldError = (field: Field) =>
@@ -88,13 +124,19 @@ export function SettingsForm({ settings, onSave, variant = "settings" }: Props) 
       show("error", who.error, invalidProfileField(profile));
       return;
     }
-    const rate = buildRateConfig(values);
+    const rate = buildRateConfig(rateValues);
     if (!rate.ok) {
-      show("error", rate.error, invalidRateField(values));
+      show("error", rate.error, invalidRateField(rateValues));
       return;
     }
 
-    const saved = onSave(withProfile(applyRate(settings, values.currency, rate.value), who.value));
+    const next = withProfile(applyRate(settings, values.currency, rate.value), who.value);
+    const afterBills = effectiveRate(next, values.currency);
+    if (!afterBills.ok) {
+      show("error", afterBills.error, "amount");
+      return;
+    }
+    const saved = onSave(next);
     if (saved.ok) show("saved", "Settings saved.");
     else show("error", saved.error);
   };
@@ -162,6 +204,28 @@ export function SettingsForm({ settings, onSave, variant = "settings" }: Props) 
         </p>
       </div>
 
+      <fieldset className="space-y-2" {...fieldError("workType")}>
+        <legend className={labelClass}>Do you work full time or part time?</legend>
+        <div className="flex gap-6">
+          {(
+            [
+              ["full", "Full time"],
+              ["part", "Part time"],
+            ] as const
+          ).map(([value, label]) => (
+            <label key={value} className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name={workName}
+                checked={profile.workType === value}
+                onChange={() => changeWorkType(value)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <fieldset className="space-y-2">
         <legend className={labelClass}>How do you want to enter your pay?</legend>
         <div className="flex gap-6">
@@ -200,9 +264,13 @@ export function SettingsForm({ settings, onSave, variant = "settings" }: Props) 
           value={values.amountText}
           onChange={(e) => update({ amountText: e.target.value })}
         />
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          Use your take-home pay, after tax. Monthly bills are subtracted separately, in
+          Settings.
+        </p>
       </div>
 
-      {monthly && (
+      {(monthly || needsSchedule) && (
         <>
           <div className="grid grid-cols-2 gap-4">
             <div>

@@ -16,12 +16,13 @@ import {
   STORAGE_KEYS,
   type Repository,
 } from "@/lib/repository";
+import { beforeBills, keepRates, recalculate, removeBill, upsertBill } from "@/lib/bills";
 import { createBackup, type BackupData } from "@/lib/backup";
 import type { Currency } from "@/lib/currency";
 import { newId } from "@/lib/id";
 import { fail, ok, type Result } from "@/lib/result";
 import { withActiveCurrency } from "@/lib/settings";
-import type { Decision, Settings, Tag } from "@/lib/types";
+import type { Bill, Decision, Settings, Tag } from "@/lib/types";
 
 interface Snapshot {
   status: "loading" | "ready";
@@ -36,12 +37,20 @@ export interface AppActions {
   /** Remembers the currency used for logging purchases. */
   setActiveCurrency(currency: Currency): Result<Settings>;
   addTag(name: string): Result<Tag>;
+  renameTag(id: string, name: string): Result<Tag>;
+  deleteTag(id: string, moveTo?: string): Result<void>;
   recordDecision(input: DecisionInput): Result<Decision>;
   /** Edits a saved decision. Its id, date and (same-currency) rate snapshot are kept. */
   updateDecision(id: string, input: DecisionInput): Result<Decision>;
   /** Records how a past decision turned out. "Bought anyway" turns a skip into a buy. */
   answerFollowUp(id: string, choice: FollowUpChoice): Result<Decision>;
   deleteDecision(id: string): Result<void>;
+  /** Adds a monthly bill, or replaces the one with the same id. */
+  saveBill(bill: Bill): Result<Settings>;
+  removeBill(id: string): Result<Settings>;
+  /** Settles decisions made before any bills: recalculate them or keep them. */
+  /** The value is how many could not be changed and are still waiting. */
+  resolveBeforeBills(recalculateThem: boolean): Result<number>;
   /** The text of a save file holding everything stored. */
   exportBackup(): Result<string>;
   /** Replaces everything stored with the contents of a save file. */
@@ -73,6 +82,16 @@ function load(repo: Repository): Snapshot {
     decisions: decisions.ok ? decisions.value : [],
     loadError: firstError && !firstError.ok ? firstError.error : null,
   };
+}
+
+/** Fails when the tag has gone, for example deleted in another tab. */
+function checkTag(repo: Repository, tagId: string): Result<void> {
+  const tags = repo.listTags();
+  if (!tags.ok) return tags;
+  // An empty id is left to validation, which asks the user to choose one.
+  return !tagId || tags.value.some((t) => t.id === tagId)
+    ? ok(undefined)
+    : fail("That tag no longer exists. Choose another.");
 }
 
 const AppDataContext = createContext<AppData | null>(null);
@@ -162,9 +181,28 @@ export function AppDataProvider({
         return added;
       },
 
+      renameTag(id, name) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const renamed = repo.renameTag(id, name);
+        if (renamed.ok) setData(load(repo));
+        return renamed;
+      },
+
+      deleteTag(id, moveTo) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const deleted = repo.deleteTag(id, moveTo);
+        // Reload even on failure, since decisions may already have moved.
+        setData(load(repo));
+        return deleted;
+      },
+
       recordDecision(input) {
         const repo = repoRef.current;
         if (!repo) return fail(NOT_READY);
+        const tag = checkTag(repo, input.tagId);
+        if (!tag.ok) return tag;
         const built = buildDecision(input, currentSettings(repo), new Date(), newId());
         if (!built.ok) return built;
         const saved = repo.saveDecision(built.value);
@@ -182,6 +220,9 @@ export function AppDataProvider({
         if (!existing) {
           return fail("That decision was not found. It may have been deleted in another tab.");
         }
+        // An old decision may keep a tag that is already missing.
+        const tag = input.tagId === existing.tagId ? ok(undefined) : checkTag(repo, input.tagId);
+        if (!tag.ok) return tag;
         const rebuilt = rebuildDecision(existing, input, currentSettings(repo));
         if (!rebuilt.ok) return rebuilt;
         const saved = repo.updateDecision(rebuilt.value);
@@ -203,6 +244,40 @@ export function AppDataProvider({
         const saved = repo.updateDecision(answered.value);
         if (saved.ok) setData(load(repo));
         return saved;
+      },
+
+      saveBill(bill) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const settings = currentSettings(repo);
+        if (!settings) return fail("Set your pay in Settings first.");
+        const next = upsertBill(settings, bill);
+        return next.ok ? saveSettings(next.value) : next;
+      },
+
+      removeBill(id) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const settings = currentSettings(repo);
+        if (!settings) return fail("Set your pay in Settings first.");
+        return saveSettings(removeBill(settings, id));
+      },
+
+      resolveBeforeBills(recalculateThem) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const settings = currentSettings(repo);
+        if (!settings) return fail("Set your pay in Settings first.");
+        const stored = repo.listDecisions();
+        if (!stored.ok) return stored;
+        const currency = settings.activeCurrency;
+        const changed = recalculateThem
+          ? recalculate(stored.value, settings, currency)
+          : keepRates(stored.value, currency);
+        const saved = repo.updateDecisions(changed);
+        if (!saved.ok) return saved;
+        setData(load(repo));
+        return ok(beforeBills(stored.value, currency).length - changed.length);
       },
 
       exportBackup() {

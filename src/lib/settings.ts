@@ -14,6 +14,8 @@ export interface RateFormValues {
   amountText: string;
   hoursPerDayText: string;
   weekdaysPerMonthText: string;
+  /** A part-time worker's hours matter even with an hourly rate. */
+  partTime?: boolean;
 }
 
 const DEFAULT_HOURS_TEXT = "8";
@@ -31,7 +33,7 @@ export function buildRateConfig(values: RateFormValues): Result<RateConfig> {
   const amount = parseMoney(values.amountText, values.currency);
   if (!amount.ok) return amount;
 
-  if (values.mode === "hourly") {
+  if (values.mode === "hourly" && !values.partTime) {
     return validated({ hourlyRateMinor: amount.value, source: { mode: "hourly" } });
   }
 
@@ -42,6 +44,17 @@ export function buildRateConfig(values: RateFormValues): Result<RateConfig> {
     "working days per month",
   );
   if (!weekdaysPerMonth.ok) return weekdaysPerMonth;
+
+  const schedule = {
+    hoursPerDay: hoursPerDay.value,
+    weekdaysPerMonth: weekdaysPerMonth.value,
+  };
+  if (values.mode === "hourly") {
+    return validated({
+      hourlyRateMinor: amount.value,
+      source: { mode: "hourly", ...schedule },
+    });
+  }
 
   const hourly = hourlyRateFromMonthly(
     { amountMinor: amount.value, currency: values.currency },
@@ -107,6 +120,8 @@ export function rateFormValues(
       ...defaults,
       mode: "hourly",
       amountText: formatAmountInput(rate.hourlyRateMinor, currency),
+      hoursPerDayText: String(rate.source.hoursPerDay ?? DEFAULT_HOURS_TEXT),
+      weekdaysPerMonthText: String(rate.source.weekdaysPerMonth ?? DEFAULT_WEEKDAYS_TEXT),
     };
   }
 
@@ -123,28 +138,40 @@ export function rateFormValues(
 export interface ProfileFormValues {
   name: string;
   timeZone: string;
+  /** "" until the user has chosen. */
+  workType?: "" | "full" | "part";
 }
 
 /** Validates the name and time zone. */
 export function buildProfile(values: ProfileFormValues): Result<Profile> {
+  if (values.workType === "") {
+    const rest = profileSchema.safeParse({ ...values, workType: undefined });
+    // Report an earlier field first, in the order they appear on screen.
+    if (rest.success) return fail("Choose full time or part time.");
+    return fail(rest.error.issues[0]?.message ?? "Invalid profile.");
+  }
   const parsed = profileSchema.safeParse(values);
   return parsed.success
     ? ok(parsed.data)
     : fail(parsed.error.issues[0]?.message ?? "Invalid profile.");
 }
 
-export type ProfileField = "name" | "timeZone";
+export type ProfileField = "name" | "timeZone" | "workType";
 
 /** Which profile input an error is about, or null when both are valid. */
 export function invalidProfileField(values: ProfileFormValues): ProfileField | null {
-  const parsed = profileSchema.safeParse(values);
-  if (parsed.success) return null;
+  const parsed = profileSchema.safeParse({
+    ...values,
+    workType: values.workType || undefined,
+  });
+  if (parsed.success) return values.workType === "" ? "workType" : null;
   return parsed.error.issues[0]?.path[0] === "timeZone" ? "timeZone" : "name";
 }
 
 /** Returns new settings with the profile set. */
 export function withProfile(settings: Settings | null, profile: Profile): Settings {
   return {
+    ...settings,
     activeCurrency: settings?.activeCurrency ?? "USD",
     rates: { ...settings?.rates },
     profile,
@@ -156,6 +183,8 @@ export function profileFormValues(settings: Settings | null): ProfileFormValues 
   return {
     name: settings?.profile?.name ?? "",
     timeZone: settings?.profile?.timeZone ?? browserTimeZone(),
+    // People set up before this question existed were assumed to work full time.
+    workType: settings?.profile ? (settings.profile.workType ?? "full") : "",
   };
 }
 
@@ -172,7 +201,7 @@ export type RateField = "amount" | "hours" | "days";
  */
 export function invalidRateField(values: RateFormValues): RateField | null {
   if (!parseMoney(values.amountText, values.currency).ok) return "amount";
-  if (values.mode === "hourly") return null;
+  if (values.mode === "hourly" && !values.partTime) return null;
 
   const hours = parseSchedule(values.hoursPerDayText, "hours per day");
   if (!hours.ok || hours.value <= 0 || hours.value > 24) return "hours";

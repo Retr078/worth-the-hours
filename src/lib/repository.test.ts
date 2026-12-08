@@ -196,3 +196,40 @@ describe("localStorage repository", () => {
     });
   });
 });
+
+describe("changing tags", () => {
+  beforeEach(() => localStorage.clear());
+  const tags = [{ id: "t1", name: "Food" }, { id: "t2", name: "Fun" }];
+  const setupRepo = (used = true) => {
+    const repo = createLocalStorageRepository(localStorage);
+    repo.replaceAll({ settings: null, tags, decisions: used ? [decision] : [] });
+    return repo;
+  };
+
+  it("renames, refusing blank and duplicate names", () => {
+    const repo = setupRepo();
+    expect(repo.renameTag("t1", " Groceries ").ok).toBe(true);
+    expect(repo.renameTag("t1", "groceries").ok).toBe(true);
+    expect(repo.renameTag("t1", "fun").ok).toBe(false);
+    expect(repo.renameTag("t1", "  ").ok).toBe(false);
+    expect(repo.renameTag("nope", "X").ok).toBe(false);
+    const listed = repo.listTags();
+    expect(listed.ok && listed.value[0]).toEqual({ id: "t1", name: "groceries" });
+  });
+
+  it("deletes an unused tag", () => {
+    const repo = setupRepo(false);
+    expect(repo.deleteTag("t1").ok).toBe(true);
+    expect(repo.listTags()).toEqual({ ok: true, value: [tags[1]] });
+  });
+
+  it("needs a destination before deleting a used tag", () => {
+    const repo = setupRepo();
+    expect(repo.deleteTag("t1").ok).toBe(false);
+    expect(repo.deleteTag("t1", "t1").ok).toBe(false);
+    expect(repo.deleteTag("t1", "nope").ok).toBe(false);
+    expect(repo.deleteTag("t1", "t2").ok).toBe(true);
+    expect(repo.listDecisions()).toEqual({ ok: true, value: [{ ...decision, tagId: "t2" }] });
+    expect(repo.listTags()).toEqual({ ok: true, value: [tags[1]] });
+  });
+});

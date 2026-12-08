@@ -54,7 +54,7 @@ test("switching currency uses that currency's rate", async ({ page }) => {
   await page.getByRole("button", { name: "Edit Lunch" }).click();
 
   // €15/h: €30.00 is 2 hours of work.
-  await page.getByLabel("Currency").selectOption("EUR");
+  await page.getByLabel("Currency", { exact: true }).selectOption("EUR");
   await page.getByLabel(/^Price/).fill("30");
   await page.getByRole("button", { name: "Save changes" }).click();
 

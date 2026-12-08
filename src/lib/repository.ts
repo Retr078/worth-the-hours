@@ -32,11 +32,16 @@ export interface Repository {
   saveDecision(decision: Decision): Result<Decision>;
   /** Replaces the saved decision with the same id, keeping its place in the list. */
   updateDecision(decision: Decision): Result<Decision>;
+  /** Replaces several saved decisions in one write. */
+  updateDecisions(decisions: readonly Decision[]): Result<void>;
   deleteDecision(id: string): Result<void>;
   getSettings(): Result<Settings | null>;
   saveSettings(settings: Settings): Result<Settings>;
   listTags(): Result<Tag[]>;
   addTag(name: string): Result<Tag>;
+  renameTag(id: string, name: string): Result<Tag>;
+  /** A tag in use needs `moveTo`, the tag that takes over its decisions. */
+  deleteTag(id: string, moveTo?: string): Result<void>;
   /** Swaps everything stored for `data`. On failure the old data is put back. */
   replaceAll(data: BackupData): Result<void>;
 }
@@ -133,6 +138,18 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
       return saved.ok ? ok(parsed.data) : saved;
     },
 
+    updateDecisions(decisions) {
+      const parsed = decisionsSchema.safeParse(decisions);
+      if (!parsed.success) {
+        return fail(parsed.error.issues[0]?.message ?? "Invalid decision.");
+      }
+      const stored = loadDecisions();
+      if (!stored.ok) return stored;
+      const changed = new Map(parsed.data.map((d) => [d.id, d]));
+      const next = (stored.value ?? []).map((d) => changed.get(d.id) ?? d);
+      return write(store, STORAGE_KEYS.decisions, next, "decisions");
+    },
+
     deleteDecision(id) {
       const stored = loadDecisions();
       if (!stored.ok) return stored;
@@ -186,6 +203,42 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
         }
         return fail("Could not restore the save file. Browser storage may be full or blocked.");
       }
+    },
+
+    renameTag(id, name) {
+      const parsed = tagSchema.safeParse({ id, name });
+      if (!parsed.success) {
+        return fail(parsed.error.issues[0]?.message ?? "Invalid tag.");
+      }
+      const existing = loadTags();
+      if (!existing.ok) return existing;
+      if (!existing.value.some((t) => t.id === id)) return fail("That tag was not found.");
+      const lower = parsed.data.name.toLowerCase();
+      if (existing.value.some((t) => t.id !== id && t.name.toLowerCase() === lower)) {
+        return fail(`A tag named "${parsed.data.name}" already exists.`);
+      }
+      const next = existing.value.map((t) => (t.id === id ? parsed.data : t));
+      const saved = write(store, STORAGE_KEYS.tags, next, "tags");
+      return saved.ok ? ok(parsed.data) : saved;
+    },
+
+    deleteTag(id, moveTo) {
+      const tags = loadTags();
+      if (!tags.ok) return tags;
+      if (!tags.value.some((t) => t.id === id)) return fail("That tag was not found.");
+      const stored = loadDecisions();
+      if (!stored.ok) return stored;
+      const decisions = stored.value ?? [];
+      if (decisions.some((d) => d.tagId === id)) {
+        if (!moveTo || moveTo === id || !tags.value.some((t) => t.id === moveTo)) {
+          return fail("Choose a tag to move its decisions to.");
+        }
+        const moved = decisions.map((d) => (d.tagId === id ? { ...d, tagId: moveTo } : d));
+        // Moved first: if the next write fails, nothing points at a missing tag.
+        const saved = write(store, STORAGE_KEYS.decisions, moved, "decisions");
+        if (!saved.ok) return saved;
+      }
+      return write(store, STORAGE_KEYS.tags, tags.value.filter((t) => t.id !== id), "tags");
     },
 
     addTag(name) {

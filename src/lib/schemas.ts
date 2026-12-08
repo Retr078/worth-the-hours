@@ -38,6 +38,11 @@ export const decisionSchema = decisionInputSchema.extend({
   createdAt: z.iso.datetime(),
   /** Missing until the user answers the follow-up; older saved data has none. */
   followUp: followUpSchema.optional(),
+  /**
+   * Set once bills are accounted for: the rate was taken after bills, or the user
+   * chose what to do. Missing means it predates them, as all older data does.
+   */
+  rateBasis: z.literal("settled").optional(),
 });
 
 export const tagSchema = z.object({
@@ -46,7 +51,12 @@ export const tagSchema = z.object({
 });
 
 const rateSourceSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("hourly") }),
+  z.object({
+    mode: z.literal("hourly"),
+    /** Kept for part-time work, so bills are spread over the real hours. */
+    hoursPerDay: z.number().gt(0).max(24).optional(),
+    weekdaysPerMonth: z.number().gt(0).max(23).optional(),
+  }),
   z.object({
     mode: z.literal("monthly"),
     monthlyIncomeMinor: positiveInt,
@@ -64,6 +74,15 @@ export const rateConfigSchema = z.object({
 export const profileSchema = z.object({
   name: z.string().trim().min(1, "Enter your name.").max(60, "Use 60 characters or fewer for your name."),
   timeZone: z.string().refine(isValidTimeZone, "Choose a valid time zone."),
+  workType: z.enum(["full", "part"]).optional(),
+});
+
+/** A regular monthly cost, taken from pay before purchases are measured. */
+export const billSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1, "Enter a name for the bill.").max(60),
+  amountMinor: positiveInt,
+  currency: currencySchema,
 });
 
 /** One rate per currency, since rates are never converted between currencies. */
@@ -72,4 +91,5 @@ export const settingsSchema = z.object({
   rates: z.partialRecord(currencySchema, rateConfigSchema),
   /** Missing until the user completes first-use setup. */
   profile: profileSchema.optional(),
+  bills: z.array(billSchema).optional(),
 });

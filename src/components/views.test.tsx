@@ -188,12 +188,13 @@ describe("OnboardingView and AppShell", () => {
     await user.clear(days);
     await user.type(days, "21");
     expect(screen.getByText(/\$20\.83 per hour/)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Full time" }));
     await user.click(screen.getByRole("button", { name: "Get started" }));
 
     expect(await screen.findByText("The page")).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     const saved = JSON.parse(store.getItem(STORAGE_KEYS.settings)!);
-    expect(saved.profile).toEqual({ name: "Sam", timeZone: "Asia/Tokyo" });
+    expect(saved.profile).toEqual({ name: "Sam", timeZone: "Asia/Tokyo", workType: "full" });
     expect(saved.rates.USD.hourlyRateMinor).toBe(2083);
   });
 

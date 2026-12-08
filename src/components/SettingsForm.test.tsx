@@ -27,7 +27,7 @@ describe("SettingsForm", () => {
     expect(onSave).toHaveBeenCalledWith({
       activeCurrency: "USD",
       rates: { USD: { hourlyRateMinor: 2550, source: { mode: "hourly" } } },
-      profile: { name: "Sam", timeZone: browserTimeZone() },
+      profile: { name: "Sam", timeZone: browserTimeZone(), workType: "full" },
     });
     expect(await screen.findByRole("status")).toHaveTextContent(/saved/i);
   });
@@ -189,7 +189,7 @@ describe("SettingsForm", () => {
       await user.click(screen.getByRole("button", { name: /save/i }));
 
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ profile: { name: "Sam", timeZone: "Asia/Tokyo" } }),
+        expect.objectContaining({ profile: { name: "Sam", timeZone: "Asia/Tokyo", workType: "full" } }),
       );
     });
 
@@ -211,7 +211,7 @@ describe("SettingsForm", () => {
       await user.click(screen.getByRole("button", { name: /save/i }));
 
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ profile: { name: "Ana", timeZone: "Europe/Lisbon" } }),
+        expect.objectContaining({ profile: { name: "Ana", timeZone: "Europe/Lisbon", workType: "full" } }),
       );
     });
 
@@ -267,5 +267,24 @@ describe("SettingsForm", () => {
     await user.click(screen.getByRole("button", { name: /save/i }));
 
     expect(screen.getByText("Settings saved.")).not.toBe(first);
+  });
+});
+
+describe("part-time hours across currencies", () => {
+  it("does not fill full-time hours into a rate saved without a schedule", async () => {
+    const user = userEvent.setup();
+    const rate = { hourlyRateMinor: 2000, source: { mode: "hourly" as const } };
+    render(
+      <SettingsForm
+        settings={{
+          activeCurrency: "USD",
+          rates: { USD: rate, EUR: rate },
+          profile: { name: "Sam", timeZone: "UTC", workType: "part" },
+        }}
+        onSave={vi.fn()}
+      />,
+    );
+    await user.selectOptions(screen.getByLabelText("Currency"), "EUR");
+    expect(screen.getByLabelText("Hours per day")).toHaveValue("");
   });
 });

@@ -302,3 +302,24 @@ describe("DecisionForm", () => {
     });
   });
 });
+
+describe("a cleared date", () => {
+  it("is an error rather than quietly meaning today", async () => {
+    const user = userEvent.setup();
+    const onRecord = vi.fn();
+    render(
+      <DecisionForm
+        settings={{ activeCurrency: "USD", rates: { USD: { hourlyRateMinor: 2000, source: { mode: "hourly" } } } }}
+        tags={[{ id: "t1", name: "Food" }]}
+        onRecord={onRecord}
+        onAddTag={vi.fn()}
+        onChangeCurrency={vi.fn()}
+      />,
+    );
+    await user.type(screen.getByLabelText(/^price/i), "5");
+    await user.clear(screen.getByLabelText("Date"));
+    await user.click(screen.getByRole("button", { name: "Buy" }));
+    expect(onRecord).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Date")).toHaveAttribute("aria-invalid", "true");
+  });
+});
