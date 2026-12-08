@@ -132,7 +132,8 @@ export function BackupPanel({ onExport, onImport }: Props) {
           <p id="restore-warning" className="text-sm">
             This file from {new Date(pending.exportedAt).toLocaleDateString("en-US")} holds{" "}
             {pending.decisions.length}{" "}
-            {pending.decisions.length === 1 ? "decision" : "decisions"}. It will replace
+            {pending.decisions.length === 1 ? "decision" : "decisions"}
+            {pending.waiting.length > 0 && ` and ${pending.waiting.length} waiting`}. It will replace
             everything saved in this browser.
           </p>
           <div className="flex gap-2">

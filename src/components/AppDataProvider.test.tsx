@@ -433,3 +433,53 @@ describe("AppDataProvider", () => {
     });
   });
 });
+
+describe("waiting and snoozing", () => {
+  const ready = async (store: KeyValueStore) => {
+    const hook = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(hook.result.current.status).toBe("ready"));
+    return hook.result;
+  };
+
+  it("parks, postpones and removes an item", async () => {
+    const result = await ready(memoryStore());
+    const tagId = result.current.tags[0].id;
+    act(() => void result.current.parkItem({ title: "Lamp", priceMinor: 3000, currency: "USD", tagId }));
+    const { id } = result.current.waiting[0];
+    act(() => expect(result.current.postponeWaiting(id).ok).toBe(true));
+    act(() => expect(result.current.removeWaiting(id).ok).toBe(true));
+    expect(result.current.waiting).toEqual([]);
+  });
+
+  it("refuses a bad item, a missing tag and an item that has gone", async () => {
+    const result = await ready(memoryStore());
+    const item = { title: "Lamp", priceMinor: 3000, currency: "USD" as const };
+    expect(result.current.parkItem({ ...item, tagId: "gone" }).ok).toBe(false);
+    expect(result.current.parkItem({ ...item, tagId: "" }).ok).toBe(false);
+    expect(result.current.decideWaiting("gone", "buy").ok).toBe(false);
+    expect(result.current.postponeWaiting("gone").ok).toBe(false);
+    expect(result.current.snoozeFollowUp("gone").ok).toBe(false);
+  });
+
+  it("keeps an item waiting when there is no rate for its currency", async () => {
+    const result = await ready(memoryStore());
+    const tagId = result.current.tags[0].id;
+    act(() => void result.current.parkItem({ title: "Lamp", priceMinor: 3000, currency: "EUR", tagId }));
+    expect(result.current.decideWaiting(result.current.waiting[0].id, "buy").ok).toBe(false);
+    expect(result.current.waiting).toHaveLength(1);
+  });
+
+  it("reports unreadable data instead of overwriting it", async () => {
+    const store = memoryStore({
+      [STORAGE_KEYS.waiting]: "{",
+      [STORAGE_KEYS.decisions]: "{",
+    });
+    const result = await ready(store);
+    expect(result.current.loadError).not.toBeNull();
+    expect(result.current.decideWaiting("w1", "buy").ok).toBe(false);
+    expect(result.current.removeWaiting("w1").ok).toBe(false);
+    expect(result.current.snoozeFollowUp("d1").ok).toBe(false);
+    expect(result.current.exportBackup().ok).toBe(false);
+    expect(store.getItem(STORAGE_KEYS.waiting)).toBe("{");
+  });
+});

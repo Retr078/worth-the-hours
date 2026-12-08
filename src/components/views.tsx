@@ -10,6 +10,8 @@ import { beforeBills, billsFor } from "@/lib/bills";
 import { DecisionForm } from "./DecisionForm";
 import { FollowUpCard } from "./FollowUpCard";
 import { dueFollowUps } from "@/lib/followup";
+import { dueWaiting } from "@/lib/waiting";
+import { WaitingPanel } from "./WaitingPanel";
 import { timeZoneFor } from "@/lib/settings";
 import { HistoryList } from "./HistoryList";
 import { SettingsForm } from "./SettingsForm";
@@ -33,23 +35,53 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
  * children once data has loaded in the browser, so this never runs while the
  * page is prerendered, where the current time would be baked into the HTML.
  */
-function DueFollowUps() {
-  const { settings, decisions, answerFollowUp } = useAppData();
-  // Fixed when the page opens: follow-ups are counted in whole days, so it need not tick.
+function Prompts() {
+  const {
+    settings,
+    decisions,
+    waiting,
+    answerFollowUp,
+    snoozeFollowUp,
+    decideWaiting,
+    postponeWaiting,
+    removeWaiting,
+  } = useAppData();
+  // Fixed when the page opens: prompts are counted in whole days, so it need not tick.
   const [now] = useState(() => new Date());
   const timeZone = timeZoneFor(settings);
-  const due = useMemo(() => dueFollowUps(decisions, now, timeZone), [decisions, now, timeZone]);
-  return <FollowUpCard due={due} onAnswer={answerFollowUp} />;
+  const parkedDue = useMemo(() => dueWaiting(waiting, now, timeZone), [waiting, now, timeZone]);
+  const followUps = useMemo(
+    () => dueFollowUps(decisions, now, timeZone),
+    [decisions, now, timeZone],
+  );
+  return (
+    <>
+      <WaitingPanel
+        items={waiting}
+        due={parkedDue}
+        settings={settings}
+        onDecide={decideWaiting}
+        onPostpone={postponeWaiting}
+        onRemove={removeWaiting}
+      />
+      {/* One question at a time. The card stays mounted so it can still announce. */}
+      <FollowUpCard
+        due={parkedDue.length > 0 ? [] : followUps}
+        onAnswer={answerFollowUp}
+        onLater={snoozeFollowUp}
+      />
+    </>
+  );
 }
 
 export function DecideView() {
-  const { settings, tags, recordDecision, addTag, setActiveCurrency } = useAppData();
+  const { settings, tags, recordDecision, parkItem, addTag, setActiveCurrency } = useAppData();
   return (
     <Page title="Is it worth the hours?">
       {settings?.profile && (
         <p className="text-zinc-600 dark:text-zinc-400">Hi, {settings.profile.name}.</p>
       )}
-      <DueFollowUps />
+      <Prompts />
       {settings && billsFor(settings, settings.activeCurrency).length === 0 && (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           <Link href="/settings" className="font-semibold underline">
@@ -62,6 +94,7 @@ export function DecideView() {
         settings={settings}
         tags={tags}
         onRecord={recordDecision}
+        onWait={parkItem}
         onAddTag={addTag}
         onChangeCurrency={setActiveCurrency}
       />
@@ -111,6 +144,7 @@ export function SettingsView() {
   const {
     settings,
     decisions,
+    waiting,
     saveSettings,
     saveBill,
     removeBill,
@@ -138,10 +172,11 @@ export function SettingsView() {
       )}
       <TagsPanel
         tags={tags}
-        uses={decisions.reduce(
+        uses={[...decisions, ...waiting].reduce(
           (counts, d) => counts.set(d.tagId, (counts.get(d.tagId) ?? 0) + 1),
           new Map<string, number>(),
         )}
+        parked={new Set(waiting.map((w) => w.tagId))}
         onRename={renameTag}
         onDelete={deleteTag}
       />
@@ -159,7 +194,7 @@ export function SettingsView() {
 
 /** First-use setup: name, time zone and pay, from which the hourly rate is worked out. */
 export function OnboardingView({ onRestored }: { onRestored?: () => void }) {
-  const { settings, decisions, saveSettings, exportBackup, importBackup } = useAppData();
+  const { settings, decisions, waiting, saveSettings, exportBackup, importBackup } = useAppData();
   const [restores, setRestores] = useState(0);
   return (
     <Page title="Welcome to Time-Cost">
@@ -177,7 +212,7 @@ export function OnboardingView({ onRestored }: { onRestored?: () => void }) {
       {/* Someone who cleared their browser lands here, so restoring must be possible. */}
       <BackupPanel
         // Older data can reach this screen, so let it be saved before it is replaced.
-        onExport={decisions.length > 0 ? exportBackup : undefined}
+        onExport={decisions.length + waiting.length > 0 ? exportBackup : undefined}
         onImport={(data) => {
           const result = importBackup(data);
           if (result.ok) {

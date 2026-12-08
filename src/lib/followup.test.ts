@@ -6,6 +6,7 @@ import {
   FOLLOW_UP_DAYS,
   followUpLabel,
   isDueForFollowUp,
+  snoozeFollowUp,
 } from "./followup";
 import type { Decision } from "./types";
 
@@ -154,5 +155,38 @@ describe("followUpLabel", () => {
     expect(followUpLabel(answered("bought-anyway"))).toBe("Skipped at first, then bought it");
     expect(followUpLabel(answered("worth-it"))).toBe("Worth it");
     expect(followUpLabel(answered("regret"))).toBe("Regretted");
+  });
+});
+
+describe("snoozeFollowUp", () => {
+  const made = {
+    id: "s1",
+    title: "Lamp",
+    priceMinor: 3000,
+    currency: "USD" as const,
+    tagId: "t1",
+    outcome: "buy" as const,
+    hourlyRateAtDecisionMinor: 2000,
+    hoursCost: 1.5,
+    createdAt: "2026-06-01T12:00:00.000Z",
+  };
+  const now = new Date("2026-06-10T12:00:00.000Z");
+
+  it("stops asking for 3 days, then asks again", () => {
+    const snoozed = snoozeFollowUp(made, now, "UTC");
+    if (!snoozed.ok) throw new Error(snoozed.error);
+    expect(snoozed.value.askAgainOn).toBe("2026-06-13");
+    expect(isDueForFollowUp(snoozed.value, new Date("2026-06-12T23:00:00.000Z"), "UTC")).toBe(false);
+    expect(isDueForFollowUp(snoozed.value, new Date("2026-06-13T00:00:00.000Z"), "UTC")).toBe(true);
+  });
+
+  it("forgets the snooze once answered", () => {
+    const answered = applyFollowUp({ ...made, askAgainOn: "2026-06-13" }, "regret", now);
+    expect(answered.ok && answered.value.askAgainOn).toBeUndefined();
+  });
+
+  it("refuses a decision that was already answered", () => {
+    const answered = { ...made, followUp: { choice: "regret" as const, answeredAt: now.toISOString() } };
+    expect(snoozeFollowUp(answered, now, "UTC").ok).toBe(false);
   });
 });

@@ -1,7 +1,8 @@
-import { dayPartsOf, daysBetween } from "./calendar";
+import { dayKey, dayPartsOf, daysBetween } from "./calendar";
 import { fail, ok, type Result } from "./result";
 import { decisionSchema } from "./schemas";
 import type { Decision, Outcome } from "./types";
+import { askAgainDay } from "./waiting";
 
 /** How many calendar days pass before a decision is worth looking back on. */
 export const FOLLOW_UP_DAYS = 7;
@@ -38,6 +39,7 @@ export function isDueForFollowUp(
   if (decision.followUp) return false;
   const made = dayPartsOf(new Date(decision.createdAt), timeZone);
   const today = dayPartsOf(now, timeZone);
+  if (decision.askAgainOn && dayKey(today) < decision.askAgainOn) return false;
   return daysBetween(made, today) >= days;
 }
 
@@ -71,10 +73,17 @@ export function applyFollowUp(
     ...decision,
     outcome: choice === "bought-anyway" ? "buy" : decision.outcome,
     followUp: { choice, answeredAt: now.toISOString() },
+    askAgainOn: undefined,
   });
   return parsed.success
     ? ok(parsed.data)
     : fail(parsed.error.issues[0]?.message ?? "Invalid follow-up.");
+}
+
+/** "Ask me later": keeps the question for another day. */
+export function snoozeFollowUp(decision: Decision, now: Date, timeZone: string): Result<Decision> {
+  if (decision.followUp) return fail("This decision already has a follow-up.");
+  return ok({ ...decision, askAgainOn: askAgainDay(now, timeZone) });
 }
 
 /** A short phrase for History, or null when there is no answer yet. */

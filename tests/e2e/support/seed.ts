@@ -5,6 +5,7 @@ const KEYS = {
   settings: "timecost.settings.v1",
   tags: "timecost.tags.v1",
   decisions: "timecost.decisions.v1",
+  waiting: "timecost.waiting.v1",
 } as const;
 
 export const TAGS = [
@@ -82,7 +83,7 @@ export function decision(input: {
  */
 export async function seed(
   page: Page,
-  data: { settings?: SeedSettings; tags?: typeof TAGS; decisions?: SeedDecision[] },
+  data: { settings?: SeedSettings; tags?: typeof TAGS; decisions?: SeedDecision[]; waiting?: object[] },
 ): Promise<void> {
   await page.addInitScript(
     ({ keys, values }) => {
@@ -95,7 +96,7 @@ export async function seed(
     },
     {
       keys: KEYS,
-      values: { settings: data.settings, tags: data.tags, decisions: data.decisions },
+      values: { settings: data.settings, tags: data.tags, decisions: data.decisions, waiting: data.waiting },
     },
   );
 }

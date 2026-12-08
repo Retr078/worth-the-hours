@@ -37,6 +37,7 @@ function setup(overrides: Partial<React.ComponentProps<typeof DecisionForm>> = {
       settings={settings}
       tags={tags}
       onRecord={onRecord}
+      onWait={vi.fn()}
       onAddTag={onAddTag}
       onChangeCurrency={onChangeCurrency}
       {...overrides}
@@ -127,6 +128,7 @@ describe("DecisionForm", () => {
           settings={settings}
           tags={[...tags, tag]}
           onRecord={onRecord}
+          onWait={vi.fn()}
           onAddTag={onAddTag}
           onChangeCurrency={() => ok(settings)}
         />,
@@ -312,6 +314,7 @@ describe("a cleared date", () => {
         settings={{ activeCurrency: "USD", rates: { USD: { hourlyRateMinor: 2000, source: { mode: "hourly" } } } }}
         tags={[{ id: "t1", name: "Food" }]}
         onRecord={onRecord}
+        onWait={vi.fn()}
         onAddTag={vi.fn()}
         onChangeCurrency={vi.fn()}
       />,
@@ -321,5 +324,57 @@ describe("a cleared date", () => {
     await user.click(screen.getByRole("button", { name: "Buy" }));
     expect(onRecord).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Date")).toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+describe("Wait", () => {
+  const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(screen.getByLabelText("What is it?"), "Lamp");
+    await user.type(screen.getByLabelText(/^price/i), "30");
+    await user.selectOptions(screen.getByLabelText("Tag"), "t-fun");
+  };
+  const parked = () =>
+    vi.fn(() =>
+      ok({
+        id: "w1",
+        title: "Lamp",
+        priceMinor: 3000,
+        currency: "USD" as const,
+        tagId: "t-fun",
+        createdAt: "2026-06-15T12:00:00.000Z",
+        askAgainOn: "2026-06-18",
+      }),
+    );
+
+  it("parks the item without recording a decision", async () => {
+    const onWait = parked();
+    const { user, onRecord } = setup({ onWait });
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "Wait" }));
+
+    expect(onWait).toHaveBeenCalledWith({ title: "Lamp", priceMinor: 3000, currency: "USD", tagId: "t-fun" });
+    expect(onRecord).not.toHaveBeenCalled();
+    expect(screen.getByText(/ask again in 3 days/i, { selector: "[role=status] *" })).toBeInTheDocument();
+    expect(screen.getByLabelText("What is it?")).toHaveValue("");
+  });
+
+  it("refuses an earlier date, since that purchase already happened", async () => {
+    const onWait = parked();
+    const { user } = setup({ onWait });
+    await fill(user);
+    await user.clear(screen.getByLabelText("Date"));
+    await user.type(screen.getByLabelText("Date"), "2026-01-01");
+    await user.click(screen.getByRole("button", { name: "Wait" }));
+
+    expect(onWait).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Date")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("marks the price when it cannot be read", async () => {
+    const onWait = parked();
+    const { user } = setup({ onWait });
+    await user.click(screen.getByRole("button", { name: "Wait" }));
+    expect(onWait).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^price/i)).toHaveAttribute("aria-invalid", "true");
   });
 });

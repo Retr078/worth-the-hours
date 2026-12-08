@@ -2,13 +2,14 @@ import { z } from "zod";
 import type { BackupData } from "./backup";
 import { newId } from "./id";
 import { fail, ok, type Result } from "./result";
-import { decisionSchema, settingsSchema, tagSchema } from "./schemas";
-import type { Decision, Settings, Tag } from "./types";
+import { decisionSchema, settingsSchema, tagSchema, waitingSchema } from "./schemas";
+import type { Decision, Settings, Tag, WaitingItem } from "./types";
 
 export const STORAGE_KEYS = {
   decisions: "timecost.decisions.v1",
   settings: "timecost.settings.v1",
   tags: "timecost.tags.v1",
+  waiting: "timecost.waiting.v1",
 } as const;
 
 export const DEFAULT_TAG_NAMES = [
@@ -35,6 +36,10 @@ export interface Repository {
   /** Replaces several saved decisions in one write. */
   updateDecisions(decisions: readonly Decision[]): Result<void>;
   deleteDecision(id: string): Result<void>;
+  listWaiting(): Result<WaitingItem[]>;
+  /** Adds a parked item, or replaces the one with the same id. */
+  saveWaiting(item: WaitingItem): Result<WaitingItem>;
+  deleteWaiting(id: string): Result<void>;
   getSettings(): Result<Settings | null>;
   saveSettings(settings: Settings): Result<Settings>;
   listTags(): Result<Tag[]>;
@@ -48,6 +53,7 @@ export interface Repository {
 
 const decisionsSchema = z.array(decisionSchema);
 const tagsSchema = z.array(tagSchema);
+const waitingListSchema = z.array(waitingSchema);
 
 function read<T>(
   store: KeyValueStore,
@@ -92,6 +98,11 @@ function write(
 export function createLocalStorageRepository(store: KeyValueStore): Repository {
   const loadDecisions = () =>
     read(store, STORAGE_KEYS.decisions, decisionsSchema, "decisions");
+
+  const loadWaiting = (): Result<WaitingItem[]> => {
+    const stored = read(store, STORAGE_KEYS.waiting, waitingListSchema, "waiting items");
+    return stored.ok ? ok(stored.value ?? []) : stored;
+  };
 
   const loadTags = (): Result<Tag[]> => {
     const stored = read(store, STORAGE_KEYS.tags, tagsSchema, "tags");
@@ -157,6 +168,30 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
       return write(store, STORAGE_KEYS.decisions, next, "decisions");
     },
 
+    listWaiting: loadWaiting,
+
+    saveWaiting(item) {
+      const parsed = waitingSchema.safeParse(item);
+      if (!parsed.success) {
+        return fail(parsed.error.issues[0]?.message ?? "Invalid item.");
+      }
+      const stored = loadWaiting();
+      if (!stored.ok) return stored;
+      const exists = stored.value.some((w) => w.id === parsed.data.id);
+      const next = exists
+        ? stored.value.map((w) => (w.id === parsed.data.id ? parsed.data : w))
+        : [...stored.value, parsed.data];
+      const saved = write(store, STORAGE_KEYS.waiting, next, "waiting item");
+      return saved.ok ? ok(parsed.data) : saved;
+    },
+
+    deleteWaiting(id) {
+      const stored = loadWaiting();
+      if (!stored.ok) return stored;
+      const next = stored.value.filter((w) => w.id !== id);
+      return write(store, STORAGE_KEYS.waiting, next, "waiting items");
+    },
+
     getSettings() {
       return read(store, STORAGE_KEYS.settings, settingsSchema, "settings");
     },
@@ -178,6 +213,7 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
         [STORAGE_KEYS.settings]: data.settings,
         [STORAGE_KEYS.tags]: data.tags,
         [STORAGE_KEYS.decisions]: data.decisions,
+        [STORAGE_KEYS.waiting]: data.waiting,
       };
       let previous: [string, string | null][];
       try {
@@ -229,7 +265,10 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
       const stored = loadDecisions();
       if (!stored.ok) return stored;
       const decisions = stored.value ?? [];
-      if (decisions.some((d) => d.tagId === id)) {
+      const waiting = loadWaiting();
+      if (!waiting.ok) return waiting;
+      const parkedUse = waiting.value.some((w) => w.tagId === id);
+      if (parkedUse || decisions.some((d) => d.tagId === id)) {
         if (!moveTo || moveTo === id || !tags.value.some((t) => t.id === moveTo)) {
           return fail("Choose a tag to move its decisions to.");
         }
@@ -237,6 +276,11 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
         // Moved first: if the next write fails, nothing points at a missing tag.
         const saved = write(store, STORAGE_KEYS.decisions, moved, "decisions");
         if (!saved.ok) return saved;
+        if (parkedUse) {
+          const parked = waiting.value.map((w) => (w.tagId === id ? { ...w, tagId: moveTo } : w));
+          const savedParked = write(store, STORAGE_KEYS.waiting, parked, "waiting items");
+          if (!savedParked.ok) return savedParked;
+        }
       }
       return write(store, STORAGE_KEYS.tags, tags.value.filter((t) => t.id !== id), "tags");
     },

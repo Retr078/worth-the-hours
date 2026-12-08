@@ -38,11 +38,21 @@ export const decisionSchema = decisionInputSchema.extend({
   createdAt: z.iso.datetime(),
   /** Missing until the user answers the follow-up; older saved data has none. */
   followUp: followUpSchema.optional(),
+  /** "YYYY-MM-DD" the follow-up was put off to, if the user chose "Ask me later". */
+  askAgainOn: z.iso.date().optional(),
   /**
    * Set once bills are accounted for: the rate was taken after bills, or the user
    * chose what to do. Missing means it predates them, as all older data does.
    */
   rateBasis: z.literal("settled").optional(),
+});
+
+/** An item the user has not decided on yet. It counts as neither spent nor saved. */
+export const waitingSchema = decisionInputSchema.omit({ outcome: true }).extend({
+  id: z.string().min(1),
+  createdAt: z.iso.datetime(),
+  /** "YYYY-MM-DD" in the user's time zone. */
+  askAgainOn: z.iso.date(),
 });
 
 export const tagSchema = z.object({

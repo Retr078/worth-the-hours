@@ -10,6 +10,8 @@ interface Props {
   tags: Tag[];
   /** How many decisions use each tag id. */
   uses: ReadonlyMap<string, number>;
+  /** Tags used by parked items, which are not decisions yet. */
+  parked?: ReadonlySet<string>;
   onRename: (id: string, name: string) => Result<Tag>;
   /** `moveTo` takes over the decisions of a tag that is in use. */
   onDelete: (id: string, moveTo?: string) => Result<void>;
@@ -19,7 +21,7 @@ type Open = { id: string; action: "rename" | "delete" } | null;
 type Message = { id: number; kind: "error" | "status"; text: string };
 
 /** Rename or delete tags. New ones are added on the Decide page. */
-export function TagsPanel({ tags, uses, onRename, onDelete }: Props) {
+export function TagsPanel({ tags, uses, parked, onRename, onDelete }: Props) {
   const [open, setOpen] = useState<Open>(null);
   const [name, setName] = useState("");
   const [moveTo, setMoveTo] = useState("");
@@ -156,7 +158,8 @@ export function TagsPanel({ tags, uses, onRename, onDelete }: Props) {
                   {used > 0 && (
                     <div>
                       <label htmlFor="move-to" className={labelClass}>
-                        Move {used} {used === 1 ? "decision" : "decisions"} to
+                        Move {used} {parked?.has(tag.id) ? "item" : "decision"}
+                        {used === 1 ? "" : "s"} to
                       </label>
                       <select
                         id="move-to"

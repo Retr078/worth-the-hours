@@ -202,7 +202,7 @@ describe("changing tags", () => {
   const tags = [{ id: "t1", name: "Food" }, { id: "t2", name: "Fun" }];
   const setupRepo = (used = true) => {
     const repo = createLocalStorageRepository(localStorage);
-    repo.replaceAll({ settings: null, tags, decisions: used ? [decision] : [] });
+    repo.replaceAll({ settings: null, tags, decisions: used ? [decision] : [], waiting: [] });
     return repo;
   };
 
@@ -231,5 +231,44 @@ describe("changing tags", () => {
     expect(repo.deleteTag("t1", "t2").ok).toBe(true);
     expect(repo.listDecisions()).toEqual({ ok: true, value: [{ ...decision, tagId: "t2" }] });
     expect(repo.listTags()).toEqual({ ok: true, value: [tags[1]] });
+  });
+});
+
+describe("waiting items", () => {
+  beforeEach(() => localStorage.clear());
+  const item = {
+    id: "w1",
+    title: "Lamp",
+    priceMinor: 3000,
+    currency: "USD" as const,
+    tagId: "t1",
+    createdAt: "2026-06-15T12:00:00.000Z",
+    askAgainOn: "2026-06-18",
+  };
+
+  it("saves, replaces by id and deletes", () => {
+    const repo = createLocalStorageRepository(localStorage);
+    repo.saveWaiting(item);
+    repo.saveWaiting({ ...item, askAgainOn: "2026-06-21" });
+    expect(repo.listWaiting()).toEqual({ ok: true, value: [{ ...item, askAgainOn: "2026-06-21" }] });
+    repo.deleteWaiting("w1");
+    expect(repo.listWaiting()).toEqual({ ok: true, value: [] });
+  });
+
+  it("rejects an invalid item and reports corrupt data", () => {
+    const repo = createLocalStorageRepository(localStorage);
+    expect(repo.saveWaiting({ ...item, priceMinor: 0 }).ok).toBe(false);
+    localStorage.setItem(STORAGE_KEYS.waiting, "{");
+    expect(repo.listWaiting().ok).toBe(false);
+  });
+
+  it("moves with its tag when the tag is deleted", () => {
+    const repo = createLocalStorageRepository(localStorage);
+    const tags = [{ id: "t1", name: "Food" }, { id: "t2", name: "Fun" }];
+    repo.replaceAll({ settings: null, tags, decisions: [], waiting: [item] });
+    expect(repo.deleteTag("t1").ok).toBe(false);
+    expect(repo.deleteTag("t1", "t2").ok).toBe(true);
+    const listed = repo.listWaiting();
+    expect(listed.ok && listed.value[0].tagId).toBe("t2");
   });
 });

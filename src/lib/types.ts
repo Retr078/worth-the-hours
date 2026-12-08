@@ -7,6 +7,7 @@ import type {
   rateConfigSchema,
   settingsSchema,
   tagSchema,
+  waitingSchema,
 } from "./schemas";
 
 /** An amount in integer minor units (cents) with its currency. */
@@ -22,4 +23,5 @@ export type Tag = z.infer<typeof tagSchema>;
 export type RateConfig = z.infer<typeof rateConfigSchema>;
 export type Profile = z.infer<typeof profileSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
+export type WaitingItem = z.infer<typeof waitingSchema>;
 export type Decision = z.infer<typeof decisionSchema>;

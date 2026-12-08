@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { buildDecision, rebuildDecision, type DecisionInput } from "@/lib/decision";
-import { applyFollowUp, type FollowUpChoice } from "@/lib/followup";
+import { applyFollowUp, snoozeFollowUp, type FollowUpChoice } from "@/lib/followup";
+import { buildWaiting, postponeWaiting, type WaitingInput } from "@/lib/waiting";
 import {
   createLocalStorageRepository,
   STORAGE_KEYS,
@@ -21,14 +22,15 @@ import { createBackup, type BackupData } from "@/lib/backup";
 import type { Currency } from "@/lib/currency";
 import { newId } from "@/lib/id";
 import { fail, ok, type Result } from "@/lib/result";
-import { withActiveCurrency } from "@/lib/settings";
-import type { Bill, Decision, Settings, Tag } from "@/lib/types";
+import { timeZoneFor, withActiveCurrency } from "@/lib/settings";
+import type { Bill, Decision, Outcome, Settings, Tag, WaitingItem } from "@/lib/types";
 
 interface Snapshot {
   status: "loading" | "ready";
   settings: Settings | null;
   tags: Tag[];
   decisions: Decision[];
+  waiting: WaitingItem[];
   loadError: string | null;
 }
 
@@ -44,7 +46,15 @@ export interface AppActions {
   updateDecision(id: string, input: DecisionInput): Result<Decision>;
   /** Records how a past decision turned out. "Bought anyway" turns a skip into a buy. */
   answerFollowUp(id: string, choice: FollowUpChoice): Result<Decision>;
+  /** "Ask me later": puts a follow-up off for a few days. */
+  snoozeFollowUp(id: string): Result<Decision>;
   deleteDecision(id: string): Result<void>;
+  /** "Wait": parks an item without counting it as spent or saved. */
+  parkItem(input: WaitingInput): Result<WaitingItem>;
+  /** Buys or skips a parked item, dated now at the current rate. */
+  decideWaiting(id: string, outcome: Outcome): Result<Decision>;
+  postponeWaiting(id: string): Result<WaitingItem>;
+  removeWaiting(id: string): Result<void>;
   /** Adds a monthly bill, or replaces the one with the same id. */
   saveBill(bill: Bill): Result<Settings>;
   removeBill(id: string): Result<Settings>;
@@ -66,6 +76,7 @@ const initial: Snapshot = {
   settings: null,
   tags: [],
   decisions: [],
+  waiting: [],
   loadError: null,
 };
 
@@ -73,13 +84,15 @@ function load(repo: Repository): Snapshot {
   const settings = repo.getSettings();
   const tags = repo.listTags();
   const decisions = repo.listDecisions();
-  const firstError = [settings, tags, decisions].find((r) => !r.ok);
+  const waiting = repo.listWaiting();
+  const firstError = [settings, tags, decisions, waiting].find((r) => !r.ok);
 
   return {
     status: "ready",
     settings: settings.ok ? settings.value : null,
     tags: tags.ok ? tags.value : [],
     decisions: decisions.ok ? decisions.value : [],
+    waiting: waiting.ok ? waiting.value : [],
     loadError: firstError && !firstError.ok ? firstError.error : null,
   };
 }
@@ -92,6 +105,16 @@ function checkTag(repo: Repository, tagId: string): Result<void> {
   return !tagId || tags.value.some((t) => t.id === tagId)
     ? ok(undefined)
     : fail("That tag no longer exists. Choose another.");
+}
+
+/** Reads one parked item from storage, since another tab may have settled it. */
+function findWaiting(repo: Repository, id: string): Result<WaitingItem> {
+  const stored = repo.listWaiting();
+  if (!stored.ok) return stored;
+  const item = stored.value.find((w) => w.id === id);
+  return item
+    ? ok(item)
+    : fail("That item is no longer waiting. It may have been settled in another tab.");
 }
 
 const AppDataContext = createContext<AppData | null>(null);
@@ -246,6 +269,82 @@ export function AppDataProvider({
         return saved;
       },
 
+      snoozeFollowUp(id) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const stored = repo.listDecisions();
+        if (!stored.ok) return stored;
+        const existing = stored.value.find((d) => d.id === id);
+        if (!existing) {
+          return fail("That decision was not found. It may have been deleted in another tab.");
+        }
+        const snoozed = snoozeFollowUp(existing, new Date(), timeZoneFor(currentSettings(repo)));
+        if (!snoozed.ok) return snoozed;
+        const saved = repo.updateDecision(snoozed.value);
+        if (saved.ok) setData(load(repo));
+        return saved;
+      },
+
+      parkItem(input) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const tag = checkTag(repo, input.tagId);
+        if (!tag.ok) return tag;
+        const zone = timeZoneFor(currentSettings(repo));
+        const built = buildWaiting(input, new Date(), newId(), zone);
+        if (!built.ok) return built;
+        const saved = repo.saveWaiting(built.value);
+        if (saved.ok) setData(load(repo));
+        return saved;
+      },
+
+      decideWaiting(id, outcome) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const item = findWaiting(repo, id);
+        if (!item.ok) return item;
+        const { title, priceMinor, currency, tagId } = item.value;
+        const built = buildDecision(
+          { title, priceMinor, currency, tagId, outcome },
+          currentSettings(repo),
+          new Date(),
+          newId(),
+        );
+        if (!built.ok) return built;
+        // Removed first, so a failure can never count the same item twice.
+        const removed = repo.deleteWaiting(id);
+        if (!removed.ok) return removed;
+        const saved = repo.saveDecision(built.value);
+        if (!saved.ok) {
+          const restored = repo.saveWaiting(item.value);
+          if (!restored.ok) {
+            setData(load(repo));
+            return fail(`${saved.error} “${title}” is no longer waiting, so enter it again.`);
+          }
+        }
+        setData(load(repo));
+        return saved;
+      },
+
+      postponeWaiting(id) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const item = findWaiting(repo, id);
+        if (!item.ok) return item;
+        const zone = timeZoneFor(currentSettings(repo));
+        const saved = repo.saveWaiting(postponeWaiting(item.value, new Date(), zone));
+        if (saved.ok) setData(load(repo));
+        return saved;
+      },
+
+      removeWaiting(id) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const removed = repo.deleteWaiting(id);
+        if (removed.ok) setData(load(repo));
+        return removed;
+      },
+
       saveBill(bill) {
         const repo = repoRef.current;
         if (!repo) return fail(NOT_READY);
@@ -289,9 +388,16 @@ export function AppDataProvider({
         if (!tags.ok) return tags;
         const decisions = repo.listDecisions();
         if (!decisions.ok) return decisions;
+        const waiting = repo.listWaiting();
+        if (!waiting.ok) return waiting;
         return ok(
           createBackup(
-            { settings: settings.value, tags: tags.value, decisions: decisions.value },
+            {
+              settings: settings.value,
+              tags: tags.value,
+              decisions: decisions.value,
+              waiting: waiting.value,
+            },
             new Date(),
           ),
         );

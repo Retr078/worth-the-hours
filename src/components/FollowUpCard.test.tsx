@@ -28,8 +28,9 @@ function setup(
   ),
 ) {
   const user = userEvent.setup();
-  render(<FollowUpCard due={due} onAnswer={onAnswer} />);
-  return { user, onAnswer };
+  const onLater = vi.fn((): Result<Decision> => ok(due[0]));
+  render(<FollowUpCard due={due} onAnswer={onAnswer} onLater={onLater} />);
+  return { user, onAnswer, onLater };
 }
 
 describe("FollowUpCard", () => {
@@ -74,6 +75,14 @@ describe("FollowUpCard", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Saved your answer for “Headphones”: Still glad you skipped it.",
     );
+  });
+
+  it("can be put off, and says when it will ask again", async () => {
+    const { user, onLater, onAnswer } = setup([skipped]);
+    await user.click(screen.getByRole("button", { name: "Ask me later" }));
+    expect(onLater).toHaveBeenCalledWith("d1");
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("again in 3 days");
   });
 
   it("shows the error and keeps the question when saving fails", async () => {

@@ -6,6 +6,7 @@ import { formatHours } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
 import type { Decision } from "@/lib/types";
+import { WAIT_DAYS } from "@/lib/waiting";
 import { LiveMessage } from "./LiveMessage";
 import { cardClass, primaryButton, secondaryButton } from "./ui";
 
@@ -20,30 +21,40 @@ interface Props {
   /** Decisions waiting for a look back, oldest first. */
   due: Decision[];
   onAnswer: (id: string, choice: FollowUpChoice) => Result<Decision>;
+  onLater: (id: string) => Result<Decision>;
 }
 
 /** Asks about the oldest decision that is due, one at a time. */
-export function FollowUpCard({ due, onAnswer }: Props) {
+export function FollowUpCard({ due, onAnswer, onLater }: Props) {
   const regionRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState({ id: 0, text: "" });
 
   const current = due[0];
 
-  const answer = (decision: Decision, choice: FollowUpChoice) => {
-    const result = onAnswer(decision.id, choice);
+  /** Shows the error, or announces what was saved. */
+  const finish = (result: Result<Decision>, text: (saved: Decision) => string) => {
     if (!result.ok) {
       setError(result.error);
       return;
     }
     setError(null);
-    setAnnouncement((previous) => ({
-      id: previous.id + 1,
-      text: `Saved your answer for “${decision.title}”: ${followUpLabel(result.value) ?? ""}.`,
-    }));
+    setAnnouncement((previous) => ({ id: previous.id + 1, text: text(result.value) }));
     // The buttons that held focus are about to go; keep the user's place on the card.
     regionRef.current?.focus();
   };
+
+  const answer = (decision: Decision, choice: FollowUpChoice) =>
+    finish(
+      onAnswer(decision.id, choice),
+      (saved) => `Saved your answer for “${decision.title}”: ${followUpLabel(saved) ?? ""}.`,
+    );
+
+  const later = (decision: Decision) =>
+    finish(
+      onLater(decision.id),
+      () => `We’ll ask about “${decision.title}” again in ${WAIT_DAYS} days.`,
+    );
 
   return (
     <div ref={regionRef} tabIndex={-1} className="outline-none">
@@ -82,6 +93,13 @@ export function FollowUpCard({ due, onAnswer }: Props) {
                 {BUTTON_TEXT[choice]}
               </button>
             ))}
+            <button
+              type="button"
+              className={`${secondaryButton} sm:col-span-2`}
+              onClick={() => later(current)}
+            >
+              Ask me later
+            </button>
           </div>
         </section>
       )}

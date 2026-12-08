@@ -10,7 +10,8 @@ import type { DecisionInput } from "@/lib/decision";
 import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney, parseMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
-import type { Decision, Outcome, Settings, Tag } from "@/lib/types";
+import type { Decision, Outcome, Settings, Tag, WaitingItem } from "@/lib/types";
+import { WAIT_DAYS, type WaitingInput } from "@/lib/waiting";
 import { LiveMessage } from "./LiveMessage";
 import {
   cardClass,
@@ -31,6 +32,8 @@ interface Props {
   settings: Settings | null;
   tags: Tag[];
   onRecord: (input: DecisionInput) => Result<Decision>;
+  /** Parks the item without deciding. */
+  onWait: (input: WaitingInput) => Result<WaitingItem>;
   onAddTag: (name: string) => Result<Tag>;
   /** Remembers the chosen currency for next time. */
   onChangeCurrency: (currency: Currency) => Result<Settings>;
@@ -40,6 +43,7 @@ export function DecisionForm({
   settings,
   tags,
   onRecord,
+  onWait,
   onAddTag,
   onChangeCurrency,
 }: Props) {
@@ -146,6 +150,26 @@ export function DecisionForm({
 
   const today = dayKey(dayPartsOf(new Date(), timeZoneFor(settings)));
 
+  // The error text is not field-specific, so point at the first invalid input.
+  const rejected = (message: string, priceMinor: number) => {
+    const field: ErrorField = !title.trim()
+      ? "title"
+      : priceMinor <= 0
+        ? "price"
+        : !tagId
+          ? "tag"
+          : null;
+    showError(message, field);
+  };
+
+  const reset = () => {
+    clearError();
+    setTitle("");
+    setPriceText("");
+    // So the next purchase is not backdated by accident.
+    setDate(null);
+  };
+
   const decide = (outcome: Outcome) => {
     setConfirmation(null);
     if (!price.ok) {
@@ -164,18 +188,7 @@ export function DecisionForm({
       outcome,
       ...(date ? { date } : {}),
     });
-    if (!result.ok) {
-      // The error text is not field-specific, so point at the first invalid input.
-      const field: ErrorField = !title.trim()
-        ? "title"
-        : price.value <= 0
-          ? "price"
-          : !tagId
-            ? "tag"
-            : null;
-      showError(result.error, field);
-      return;
-    }
+    if (!result.ok) return rejected(result.error, price.value);
 
     const { title: savedTitle, priceMinor, hoursCost: spentHours } = result.value;
     const amount = `${formatMoney(priceMinor, currency)} (${formatHours(spentHours)} of work)`;
@@ -185,11 +198,24 @@ export function DecisionForm({
         : `Bought “${savedTitle}”. You spent ${amount}.`,
     );
     setNonce((n) => n + 1);
-    clearError();
-    setTitle("");
-    setPriceText("");
-    // So the next purchase is not backdated by accident.
-    setDate(null);
+    reset();
+  };
+
+  const wait = () => {
+    setConfirmation(null);
+    if (!price.ok) {
+      showError(price.error, "price");
+      return;
+    }
+    if (date !== null && date !== today) {
+      showError("Wait is for things you have not bought yet. Set the date to today.", "date");
+      return;
+    }
+    const result = onWait({ title, priceMinor: price.value, currency, tagId });
+    if (!result.ok) return rejected(result.error, price.value);
+    setConfirmation(`Waiting on “${result.value.title}”. We’ll ask again in ${WAIT_DAYS} days.`);
+    setNonce((n) => n + 1);
+    reset();
   };
 
   const addTag = () => {
@@ -326,16 +352,20 @@ export function DecisionForm({
         {confirmation}
       </LiveMessage>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <button type="button" className={primaryButton} onClick={() => decide("buy")}>
           Buy
         </button>
         <button type="button" className={successButton} onClick={() => decide("skip")}>
           Skip
         </button>
+        <button type="button" className={secondaryButton} onClick={wait}>
+          Wait
+        </button>
       </div>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        Buy records what you spend. Skip records what you save.
+        Buy records what you spend. Skip records what you save. Wait asks
+        again in {WAIT_DAYS} days.
       </p>
     </form>
   );

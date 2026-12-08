@@ -76,6 +76,59 @@ describe("DecideView follow-up", () => {
   });
 });
 
+describe("DecideView waiting", () => {
+  const item = {
+    id: "w1",
+    title: "Lamp",
+    priceMinor: 3000,
+    currency: "USD",
+    tagId: "t1",
+    createdAt: "2026-06-01T12:00:00.000Z",
+    askAgainOn: "2026-06-04",
+  };
+
+  it("asks about a due item before any follow-up, then records the choice dated now", async () => {
+    const user = userEvent.setup();
+    const store = memoryStore({
+      [STORAGE_KEYS.settings]: JSON.stringify(withProfile),
+      [STORAGE_KEYS.decisions]: JSON.stringify([decision]),
+      [STORAGE_KEYS.waiting]: JSON.stringify([item]),
+    });
+    renderWith(store, <DecideView />);
+
+    await screen.findByRole("heading", { name: /still thinking/i });
+    expect(screen.queryByRole("heading", { name: /looking back/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Skip it" }));
+
+    expect(screen.getByRole("heading", { name: /looking back/i })).toBeInTheDocument();
+    expect(JSON.parse(store.getItem(STORAGE_KEYS.waiting) ?? "")).toEqual([]);
+    const saved = JSON.parse(store.getItem(STORAGE_KEYS.decisions) ?? "[]");
+    expect(saved[1]).toMatchObject({ title: "Lamp", outcome: "skip", hoursCost: 1.5 });
+    expect(Date.now() - Date.parse(saved[1].createdAt)).toBeLessThan(60_000);
+  });
+
+  it("keeps the item waiting when the decision cannot be saved", async () => {
+    const user = userEvent.setup();
+    const base = memoryStore({
+      [STORAGE_KEYS.settings]: JSON.stringify(withProfile),
+      [STORAGE_KEYS.waiting]: JSON.stringify([item]),
+    });
+    const store: KeyValueStore = {
+      ...base,
+      setItem: (key, value) => {
+        if (key === STORAGE_KEYS.decisions) throw new Error("full");
+        base.setItem(key, value);
+      },
+    };
+    renderWith(store, <DecideView />);
+
+    await user.click(await screen.findByRole("button", { name: "Buy it" }));
+
+    expect(screen.getByText(/could not save decision/i)).toBeInTheDocument();
+    expect(JSON.parse(store.getItem(STORAGE_KEYS.waiting) ?? "")).toEqual([item]);
+  });
+});
+
 describe("DecideView", () => {
   it("shows the decision form once data has loaded", async () => {
     renderWith(

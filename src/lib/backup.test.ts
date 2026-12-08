@@ -22,11 +22,29 @@ const data: BackupData = {
       createdAt: "2026-06-15T12:00:00.000Z",
     },
   ],
+  waiting: [
+    {
+      id: "w1",
+      title: "Lamp",
+      priceMinor: 3000,
+      currency: "USD",
+      tagId: "t1",
+      createdAt: "2026-06-15T12:00:00.000Z",
+      askAgainOn: "2026-06-18",
+    },
+  ],
 };
 const now = new Date("2026-07-01T00:00:00.000Z");
 
 describe("save file", () => {
   beforeEach(() => localStorage.clear());
+
+  it("still reads a save file made before waiting items existed", () => {
+    const old = JSON.parse(createBackup(data, now));
+    delete old.waiting;
+    const parsed = parseBackup(JSON.stringify(old));
+    expect(parsed.ok && parsed.value.waiting).toEqual([]);
+  });
 
   it("round-trips everything through text", () => {
     const parsed = parseBackup(createBackup(data, now));

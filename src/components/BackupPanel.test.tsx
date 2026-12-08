@@ -6,7 +6,7 @@ import { ok } from "@/lib/result";
 import { BackupPanel } from "./BackupPanel";
 
 const text = createBackup(
-  { settings: null, tags: [{ id: "t1", name: "Food" }], decisions: [] },
+  { settings: null, tags: [{ id: "t1", name: "Food" }], decisions: [], waiting: [] },
   new Date("2026-07-01T00:00:00.000Z"),
 );
 const file = (content: string) => new File([content], "save.json", { type: "application/json" });

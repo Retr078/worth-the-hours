@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fail, ok, type Result } from "./result";
-import { decisionSchema, settingsSchema, tagSchema } from "./schemas";
+import { decisionSchema, settingsSchema, tagSchema, waitingSchema } from "./schemas";
 
 /**
  * Only a guard against loading a huge file. Well above what browser storage can
@@ -20,11 +20,13 @@ const backupSchema = z.object({
   settings: settingsSchema.nullable(),
   tags: z.array(tagSchema).refine(uniqueIds),
   decisions: z.array(decisionSchema).refine(uniqueIds),
+  /** Save files made before "Wait" have none. */
+  waiting: z.array(waitingSchema).refine(uniqueIds).default([]),
 });
 
 export type Backup = z.infer<typeof backupSchema>;
 /** Everything the app stores. */
-export type BackupData = Pick<Backup, "settings" | "tags" | "decisions">;
+export type BackupData = Pick<Backup, "settings" | "tags" | "decisions" | "waiting">;
 
 /** The text of a save file. */
 export function createBackup(data: BackupData, now: Date): string {
