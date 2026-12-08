@@ -17,6 +17,7 @@ import {
 import { formatMoney } from "@/lib/money";
 import { monthsWithData, periodRange, yearsWithData, type Period } from "@/lib/period";
 import type { Decision, Tag } from "@/lib/types";
+import { regretStats } from "@/lib/regret";
 import { TagChart, TimeChart } from "./charts";
 import { LiveMessage } from "./LiveMessage";
 import { cardClass, fieldClass, labelClass } from "./ui";
@@ -68,6 +69,41 @@ function StatCard({
       </p>
       {children}
     </div>
+  );
+}
+
+const percent = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
+
+function Regrets({ decisions, tags }: { decisions: Decision[]; tags: Tag[] }) {
+  const { regretted, answered, byTag } = regretStats(decisions, tags);
+  return (
+    <section aria-labelledby="regrets-heading" className="space-y-3">
+      <h2 id="regrets-heading" className="text-lg font-semibold">
+        Regrets
+      </h2>
+      <div className={`${cardClass} space-y-3`}>
+        {answered === 0 ? (
+          <p>No answers yet for this period. A week after a purchase, Decide asks if it was worth it.</p>
+        ) : (
+          <>
+            <p className="text-2xl font-bold">{percent(regretted, answered)}</p>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              {`You regret ${regretted} of ${plural(answered, "purchase", "purchases")} you looked back on.`}
+            </p>
+            <ul aria-label="Regret by tag" className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {byTag.map((tag) => (
+                <li key={tag.tagId} className="flex justify-between gap-3 py-2">
+                  <span className="break-words font-medium">{tag.name}</span>
+                  <span className="shrink-0">
+                    {`${percent(tag.regretted, tag.answered)} (${tag.regretted} of ${tag.answered})`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -386,6 +422,8 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, timeZone, now
           )}
         </div>
       </section>
+
+      <Regrets decisions={scoped} tags={tags} />
 
       <section aria-labelledby="charts-heading" className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -11,6 +11,9 @@ import { DecisionForm } from "./DecisionForm";
 import { FollowUpCard } from "./FollowUpCard";
 import { dueFollowUps } from "@/lib/followup";
 import { dueWaiting } from "@/lib/waiting";
+import { weekSummary } from "@/lib/regret";
+import { formatHours } from "@/lib/hours";
+import { formatMoney } from "@/lib/money";
 import { WaitingPanel } from "./WaitingPanel";
 import { timeZoneFor } from "@/lib/settings";
 import { HistoryList } from "./HistoryList";
@@ -74,6 +77,21 @@ function Prompts() {
   );
 }
 
+/** Reads the clock, so like Prompts it only renders once data has loaded. */
+function ThisWeek() {
+  const { settings, decisions } = useAppData();
+  const currency = settings?.activeCurrency ?? "USD";
+  // Read on every render, so a purchase logged after midnight still counts.
+  const week = weekSummary(decisions, currency, new Date(), timeZoneFor(settings));
+  if (week.buyCount + week.skipCount === 0) return null;
+  return (
+    <p className="font-medium">
+      {`Last 7 days: saved ${formatHours(week.savedHours)} (${formatMoney(week.savedMinor, currency)}), ` +
+        `spent ${formatHours(week.spentHours)} (${formatMoney(week.spentMinor, currency)}).`}
+    </p>
+  );
+}
+
 export function DecideView() {
   const { settings, tags, recordDecision, parkItem, addTag, setActiveCurrency } = useAppData();
   return (
@@ -81,6 +99,7 @@ export function DecideView() {
       {settings?.profile && (
         <p className="text-zinc-600 dark:text-zinc-400">Hi, {settings.profile.name}.</p>
       )}
+      <ThisWeek />
       <Prompts />
       {settings && billsFor(settings, settings.activeCurrency).length === 0 && (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">

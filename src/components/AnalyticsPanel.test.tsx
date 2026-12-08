@@ -322,3 +322,31 @@ describe("AnalyticsPanel staying current", () => {
     expect(screen.getByText(/no usd decisions in this period/i)).toBeInTheDocument();
   });
 });
+
+describe("regrets", () => {
+  const verdict = (choice: "regret" | "worth-it") => ({
+    choice,
+    answeredAt: new Date(2026, 5, 15, 9).toISOString(),
+  });
+
+  it("shows the regret rate overall and by tag", () => {
+    setup({
+      decisions: [
+        decision({ tagId: "fun", followUp: verdict("regret") }),
+        decision({ tagId: "food", followUp: verdict("worth-it") }),
+        decision({ tagId: "food", followUp: verdict("worth-it") }),
+      ],
+    });
+    const section = screen.getByRole("region", { name: "Regrets" });
+    expect(section).toHaveTextContent("33%");
+    expect(section).toHaveTextContent("You regret 1 of 3 purchases you looked back on.");
+    const rows = within(section).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Entertainment100% (1 of 1)");
+    expect(rows[1]).toHaveTextContent("Food0% (0 of 2)");
+  });
+
+  it("explains where the answers come from when there are none", () => {
+    setup();
+    expect(screen.getByRole("region", { name: "Regrets" })).toHaveTextContent("No answers yet");
+  });
+});

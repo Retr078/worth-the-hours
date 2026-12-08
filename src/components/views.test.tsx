@@ -129,6 +129,30 @@ describe("DecideView waiting", () => {
   });
 });
 
+describe("DecideView this week", () => {
+  const render7 = (decisions: Decision[]) =>
+    renderWith(
+      memoryStore({
+        [STORAGE_KEYS.settings]: JSON.stringify(withProfile),
+        [STORAGE_KEYS.decisions]: JSON.stringify(decisions),
+      }),
+      <DecideView />,
+    );
+
+  it("sums up the last 7 days without opening Analytics", async () => {
+    render7([{ ...decision, outcome: "skip", createdAt: new Date().toISOString() }]);
+    expect(await screen.findByText(/^Last 7 days:/)).toHaveTextContent(
+      "Last 7 days: saved 38m ($12.50), spent 0m ($0.00).",
+    );
+  });
+
+  it("says nothing when the week is empty", async () => {
+    render7([decision]);
+    await screen.findByRole("button", { name: "Buy" });
+    expect(screen.queryByText(/^Last 7 days:/)).toBeNull();
+  });
+});
+
 describe("DecideView", () => {
   it("shows the decision form once data has loaded", async () => {
     renderWith(
