@@ -16,6 +16,8 @@ import { formatHours } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
 import { WaitingPanel } from "./WaitingPanel";
 import { timeZoneFor } from "@/lib/settings";
+import { GoalPanel } from "./GoalPanel";
+import { GoalProgress } from "./GoalProgress";
 import { HistoryList } from "./HistoryList";
 import { SettingsForm } from "./SettingsForm";
 import { TagsPanel } from "./TagsPanel";
@@ -93,7 +95,7 @@ function ThisWeek() {
 }
 
 export function DecideView() {
-  const { settings, tags, recordDecision, parkItem, addTag, setActiveCurrency } = useAppData();
+  const { settings, decisions, tags, recordDecision, parkItem, addTag, setActiveCurrency } = useAppData();
   return (
     <Page title="Is it worth the hours?">
       {settings?.profile && (
@@ -101,6 +103,7 @@ export function DecideView() {
       )}
       <ThisWeek />
       <Prompts />
+      <GoalProgress settings={settings} decisions={decisions} />
       {settings && billsFor(settings, settings.activeCurrency).length === 0 && (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           <Link href="/settings" className="font-semibold underline">
@@ -168,6 +171,8 @@ export function SettingsView() {
     saveBill,
     removeBill,
     resolveBeforeBills,
+    saveGoal,
+    removeGoal,
     tags,
     renameTag,
     deleteTag,
@@ -187,6 +192,14 @@ export function SettingsView() {
           onSave={saveBill}
           onRemove={removeBill}
           onResolve={resolveBeforeBills}
+        />
+      )}
+      {settings && (
+        <GoalPanel
+          key={`goal-${settings.activeCurrency}-${restores}`}
+          settings={settings}
+          onSave={saveGoal}
+          onRemove={removeGoal}
         />
       )}
       <TagsPanel

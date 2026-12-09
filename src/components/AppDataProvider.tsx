@@ -21,6 +21,7 @@ import { beforeBills, keepRates, recalculate, removeBill, upsertBill } from "@/l
 import { createBackup, type BackupData } from "@/lib/backup";
 import type { Currency } from "@/lib/currency";
 import { newId } from "@/lib/id";
+import { withGoal, withoutGoal } from "@/lib/goal";
 import { fail, ok, type Result } from "@/lib/result";
 import { timeZoneFor, withActiveCurrency } from "@/lib/settings";
 import type { Bill, Decision, Outcome, Settings, Tag, WaitingItem } from "@/lib/types";
@@ -58,6 +59,9 @@ export interface AppActions {
   /** Adds a monthly bill, or replaces the one with the same id. */
   saveBill(bill: Bill): Result<Settings>;
   removeBill(id: string): Result<Settings>;
+  /** Sets the savings goal for the active currency, or changes it. */
+  saveGoal(name: string, amountText: string): Result<Settings>;
+  removeGoal(): Result<Settings>;
   /** Settles decisions made before any bills: recalculate them or keep them. */
   /** The value is how many could not be changed and are still waiting. */
   resolveBeforeBills(recalculateThem: boolean): Result<number>;
@@ -360,6 +364,23 @@ export function AppDataProvider({
         const settings = currentSettings(repo);
         if (!settings) return fail("Set your pay in Settings first.");
         return saveSettings(removeBill(settings, id));
+      },
+
+      saveGoal(name, amountText) {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const settings = currentSettings(repo);
+        if (!settings) return fail("Set your pay in Settings first.");
+        const next = withGoal(settings, settings.activeCurrency, name, amountText, new Date());
+        return next.ok ? saveSettings(next.value) : next;
+      },
+
+      removeGoal() {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const settings = currentSettings(repo);
+        if (!settings) return fail("Set your pay in Settings first.");
+        return saveSettings(withoutGoal(settings, settings.activeCurrency));
       },
 
       resolveBeforeBills(recalculateThem) {

@@ -153,6 +153,39 @@ describe("DecideView this week", () => {
   });
 });
 
+describe("savings goal", () => {
+  const goals = { USD: { name: "Trip", targetMinor: 5000, since: "2026-01-01T00:00:00.000Z" } };
+
+  it("shows progress on Decide, with the hours of work still to go", async () => {
+    renderWith(
+      memoryStore({
+        [STORAGE_KEYS.settings]: JSON.stringify({ ...withProfile, goals }),
+        [STORAGE_KEYS.decisions]: JSON.stringify([{ ...decision, outcome: "skip" }]),
+      }),
+      <DecideView />,
+    );
+    const goal = await screen.findByRole("region", { name: "Goal: Trip" });
+    expect(goal).toHaveTextContent("$12.50 of $50.00 skipped. $37.50 to go, 1h 53m of work.");
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1250");
+  });
+
+  it("is set and removed in Settings", async () => {
+    const user = userEvent.setup();
+    const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(withProfile) });
+    renderWith(store, <SettingsView />);
+    const stored = () => JSON.parse(store.getItem(STORAGE_KEYS.settings) ?? "{}").goals;
+
+    await user.type(await screen.findByLabelText("Goal name"), "Trip");
+    await user.type(screen.getByLabelText("Target amount (USD)"), "50");
+    await user.click(screen.getByRole("button", { name: "Set goal" }));
+    expect(stored().USD).toMatchObject({ name: "Trip", targetMinor: 5000 });
+
+    await user.click(screen.getByRole("button", { name: "Remove goal" }));
+    await user.click(screen.getByRole("button", { name: "Confirm removing goal" }));
+    expect(stored()).toEqual({});
+  });
+});
+
 describe("DecideView", () => {
   it("shows the decision form once data has loaded", async () => {
     renderWith(

@@ -95,6 +95,13 @@ export const billSchema = z.object({
   currency: currencySchema,
 });
 
+/** Something to save for, filled by purchases skipped from `since` on. */
+export const goalSchema = z.object({
+  name: z.string().trim().min(1, "Enter a name for the goal.").max(60),
+  targetMinor: positiveInt,
+  since: z.iso.datetime(),
+});
+
 /** One rate per currency, since rates are never converted between currencies. */
 export const settingsSchema = z.object({
   activeCurrency: currencySchema,
@@ -102,4 +109,5 @@ export const settingsSchema = z.object({
   /** Missing until the user completes first-use setup. */
   profile: profileSchema.optional(),
   bills: z.array(billSchema).optional(),
+  goals: z.partialRecord(currencySchema, goalSchema).optional(),
 });
