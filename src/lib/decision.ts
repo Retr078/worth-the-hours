@@ -5,7 +5,7 @@ import { hoursCost } from "./hours";
 import { timeZoneFor } from "./settings";
 import { fail, ok, type Result } from "./result";
 import { decisionInputSchema, decisionSchema } from "./schemas";
-import type { Decision, Settings } from "./types";
+import type { Context, Decision, Settings } from "./types";
 
 /** What the user submits: the item and whether they bought or skipped it. */
 export type DecisionInput = {
@@ -16,6 +16,8 @@ export type DecisionInput = {
   outcome: Decision["outcome"];
   /** "YYYY-MM-DD" in the user's time zone. Left out means unchanged, or today. */
   date?: string;
+  /** Left out means none, or unchanged when editing. */
+  context?: Context;
 };
 
 /**
@@ -27,6 +29,8 @@ export function buildDecision(
   settings: Settings | null,
   now: Date,
   id: string,
+  /** When the item was first logged, if that was before `now`. */
+  loggedAt: string = now.toISOString(),
 ): Result<Decision> {
   const parsed = decisionInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -53,6 +57,7 @@ export function buildDecision(
     hoursCost: hours.value,
     rateBasis: billsFor(settings, data.currency).length ? "settled" : undefined,
     createdAt: createdAt.value,
+    loggedAt,
   });
   return decision.success
     ? ok(decision.data)

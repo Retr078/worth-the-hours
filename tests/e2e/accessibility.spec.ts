@@ -76,3 +76,17 @@ test.describe("keyboard", () => {
     }
   });
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`the open context chips have no WCAG A/AA violations in ${scheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/");
+    await page.getByText("Add context (optional)").click();
+    // One picked chip, so both states are scanned.
+    await page.getByRole("button", { name: "Bored" }).click();
+
+    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+
+    expect(results.violations.map((v) => v.id)).toEqual([]);
+  });
+}

@@ -307,12 +307,14 @@ export function AppDataProvider({
         if (!repo) return fail(NOT_READY);
         const item = findWaiting(repo, id);
         if (!item.ok) return item;
-        const { title, priceMinor, currency, tagId } = item.value;
+        const { title, priceMinor, currency, tagId, context, createdAt } = item.value;
         const built = buildDecision(
-          { title, priceMinor, currency, tagId, outcome },
+          { title, priceMinor, currency, tagId, context, outcome },
           currentSettings(repo),
           new Date(),
           newId(),
+          // Parking it was the moment the purchase was first considered.
+          createdAt,
         );
         if (!built.ok) return built;
         // Removed first, so a failure can never count the same item twice.

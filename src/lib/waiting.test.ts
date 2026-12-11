@@ -52,3 +52,10 @@ describe("waiting", () => {
     );
   });
 });
+
+describe("waiting context", () => {
+  it("keeps the context picked when the item was parked", () => {
+    const built = buildWaiting({ ...input, context: { place: "store" } }, now, "w1", "UTC");
+    expect(built.ok && built.value.context).toEqual({ place: "store" });
+  });
+});

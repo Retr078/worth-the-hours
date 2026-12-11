@@ -6,7 +6,7 @@ import type { WaitingItem } from "./types";
 /** How many calendar days "Wait" and "Ask me later" put a question off for. */
 export const WAIT_DAYS = 3;
 
-export type WaitingInput = Pick<WaitingItem, "title" | "priceMinor" | "currency" | "tagId">;
+export type WaitingInput = Pick<WaitingItem, "title" | "priceMinor" | "currency" | "tagId" | "context">;
 
 /** The day to ask again, counted in the user's time zone. */
 export function askAgainDay(now: Date, timeZone: string): string {

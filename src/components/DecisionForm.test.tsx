@@ -378,3 +378,54 @@ describe("Wait", () => {
     expect(screen.getByLabelText(/^price/i)).toHaveAttribute("aria-invalid", "true");
   });
 });
+
+describe("DecisionForm context chips", () => {
+  const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(screen.getByLabelText(/what is it/i), "Lamp");
+    await user.type(screen.getByLabelText(/price/i), "30");
+    await user.selectOptions(screen.getByLabelText(/^tag$/i), "t-fun");
+  };
+  const chip = (name: string) => screen.getByRole("button", { name });
+
+  it("sends the picked chips, then clears them for the next item", async () => {
+    const { user, onRecord } = setup();
+    await fill(user);
+    await user.click(screen.getByText("Add context (optional)"));
+    await user.click(chip("Phone"));
+    await user.click(chip("Bored"));
+    expect(chip("Bored")).toHaveAttribute("aria-pressed", "true");
+    // A mark as well as colour, which high-contrast modes override.
+    expect(chip("Bored")).toHaveTextContent("✓");
+    expect(chip("Happy")).not.toHaveTextContent("✓");
+    await user.click(chip("Skip"));
+
+    expect(onRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ context: { device: "phone", mood: "bored" } }),
+    );
+    expect(chip("Bored")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("leaves context out when a chip is tapped off again", async () => {
+    const { user, onRecord } = setup();
+    await fill(user);
+    await user.click(screen.getByText("Add context (optional)"));
+    await user.click(chip("Home"));
+    await user.click(chip("Home"));
+    await user.click(chip("Buy"));
+
+    expect(onRecord.mock.calls[0][0]).not.toHaveProperty("context");
+  });
+
+  it("sends the chips with Wait too", async () => {
+    const onWait = vi.fn(() => fail<never>("nope"));
+    const { user } = setup({ onWait });
+    await fill(user);
+    await user.click(screen.getByText("Add context (optional)"));
+    await user.click(chip("Social media"));
+    await user.click(chip("Wait"));
+
+    expect(onWait).toHaveBeenCalledWith(
+      expect.objectContaining({ context: { source: "social" } }),
+    );
+  });
+});

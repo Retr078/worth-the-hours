@@ -61,3 +61,21 @@ test("rejects a price that is not a number and points at the price field", async
   await expect(page.getByRole("alert").filter({ hasText: /valid amount/i })).toBeVisible();
   await expect(page.getByLabel(/^Price/)).toHaveAttribute("aria-invalid", "true");
 });
+
+test("context chips are saved with the real logging time", async ({ page }) => {
+  await seed(page, { settings: SETTINGS, tags: TAGS });
+  await page.goto("/");
+  await page.getByLabel("What is it?").fill("Lamp");
+  await page.getByLabel(/^Price/).fill("30");
+  await page.getByLabel("Tag", { exact: true }).selectOption("t-fun");
+  await page.getByText("Add context (optional)").click();
+  await page.getByRole("button", { name: "Bored" }).click();
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Skipped" })).toBeVisible();
+
+  const saved = await page.evaluate(() =>
+    JSON.parse(window.localStorage.getItem("timecost.decisions.v1") ?? "[]"),
+  );
+  expect(saved[0].context).toEqual({ mood: "bored" });
+  expect(saved[0].loggedAt).toEqual(expect.any(String));
+});

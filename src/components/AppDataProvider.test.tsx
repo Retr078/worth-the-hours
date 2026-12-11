@@ -483,3 +483,30 @@ describe("waiting and snoozing", () => {
     expect(store.getItem(STORAGE_KEYS.waiting)).toBe("{");
   });
 });
+
+describe("AppDataProvider logging context", () => {
+  it("carries a waiting item's context and first-considered time into the decision", async () => {
+    const parked = {
+      id: "w1",
+      title: "Lamp",
+      priceMinor: 3000,
+      currency: "USD",
+      tagId: "t1",
+      createdAt: "2026-06-01T09:15:00.000Z",
+      askAgainOn: "2026-06-04",
+      context: { mood: "stressed" },
+    };
+    const store = memoryStore({
+      [STORAGE_KEYS.settings]: JSON.stringify(settings),
+      [STORAGE_KEYS.waiting]: JSON.stringify([parked]),
+    });
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    act(() => void result.current.decideWaiting("w1", "skip"));
+
+    expect(result.current.decisions[0].loggedAt).toBe(parked.createdAt);
+    expect(result.current.decisions[0].context).toEqual({ mood: "stressed" });
+    expect(result.current.decisions[0].createdAt).not.toBe(parked.createdAt);
+  });
+});

@@ -35,6 +35,7 @@ describe("buildDecision", () => {
         hourlyRateAtDecisionMinor: 2000,
         hoursCost: 5,
         createdAt: "2026-06-15T12:00:00.000Z",
+        loggedAt: "2026-06-15T12:00:00.000Z",
       },
     });
   });
@@ -194,5 +195,29 @@ describe("choosing the date", () => {
     expect(same.ok && same.value.createdAt).toBe(now.toISOString());
     const moved = rebuildDecision(made.value, { ...input, date: "2026-06-01" }, settings, now);
     expect(moved.ok && moved.value.createdAt).toBe("2026-06-01T03:00:00.000Z");
+  });
+});
+
+describe("logging time and context", () => {
+  const context = { mood: "bored" as const, source: "ad" as const };
+
+  it("stores when it was logged, even for a backdated purchase", () => {
+    const built = buildDecision({ ...input, date: "2026-06-01" }, settings, now, "id-1");
+    expect(built.ok && built.value.loggedAt).toBe(now.toISOString());
+    expect(built.ok && built.value.createdAt).not.toBe(now.toISOString());
+  });
+
+  it("accepts an earlier logging time, for an item that was waiting", () => {
+    const first = "2026-06-12T08:30:00.000Z";
+    const built = buildDecision(input, settings, now, "id-1", first);
+    expect(built.ok && built.value.loggedAt).toBe(first);
+  });
+
+  it("keeps both through an edit", () => {
+    const built = buildDecision({ ...input, context }, settings, now, "id-1");
+    if (!built.ok) throw new Error(built.error);
+    const edited = rebuildDecision(built.value, { ...input, title: "Earbuds" }, settings, now);
+    expect(edited.ok && edited.value.context).toEqual(context);
+    expect(edited.ok && edited.value.loggedAt).toBe(now.toISOString());
   });
 });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isValidTimeZone } from "./calendar";
+import { CONTEXT_OPTIONS } from "./context";
 import { CURRENCIES } from "./currency";
 
 export const currencySchema = z.enum(CURRENCIES);
@@ -8,6 +9,16 @@ const positiveInt = z.number().int().positive();
 
 export const outcomeSchema = z.enum(["buy", "skip"]);
 
+const choiceOf = <T extends string>(options: Record<T, string>) =>
+  z.enum(Object.keys(options) as [T, ...T[]]).optional();
+
+export const contextSchema = z.object({
+  device: choiceOf(CONTEXT_OPTIONS.device.options),
+  place: choiceOf(CONTEXT_OPTIONS.place.options),
+  mood: choiceOf(CONTEXT_OPTIONS.mood.options),
+  source: choiceOf(CONTEXT_OPTIONS.source.options),
+});
+
 /** What the user submits when deciding on an item. */
 export const decisionInputSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(120),
@@ -15,6 +26,7 @@ export const decisionInputSchema = z.object({
   currency: currencySchema,
   tagId: z.string().min(1, "Choose a tag"),
   outcome: outcomeSchema,
+  context: contextSchema.optional(),
 });
 
 /** What the user said when they looked back at a decision. */
@@ -36,6 +48,11 @@ export const decisionSchema = decisionInputSchema.extend({
   hourlyRateAtDecisionMinor: positiveInt,
   hoursCost: z.number().nonnegative(),
   createdAt: z.iso.datetime(),
+  /**
+   * When the item was really first logged. Unlike `createdAt`, backdating never
+   * changes it. Older data has none.
+   */
+  loggedAt: z.iso.datetime().optional(),
   /** Missing until the user answers the follow-up; older saved data has none. */
   followUp: followUpSchema.optional(),
   /** "YYYY-MM-DD" the follow-up was put off to, if the user chose "Ask me later". */

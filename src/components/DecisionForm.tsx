@@ -10,8 +10,9 @@ import type { DecisionInput } from "@/lib/decision";
 import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney, parseMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
-import type { Decision, Outcome, Settings, Tag, WaitingItem } from "@/lib/types";
+import type { Context, Decision, Outcome, Settings, Tag, WaitingItem } from "@/lib/types";
 import { WAIT_DAYS, type WaitingInput } from "@/lib/waiting";
+import { ContextPicker } from "./ContextPicker";
 import { LiveMessage } from "./LiveMessage";
 import {
   cardClass,
@@ -53,6 +54,7 @@ export function DecisionForm({
   const [newTag, setNewTag] = useState("");
   /** null until touched, meaning today; "" while cleared or incomplete. */
   const [date, setDate] = useState<string | null>(null);
+  const [context, setContext] = useState<Context | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<ErrorField>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
@@ -168,6 +170,7 @@ export function DecisionForm({
     setPriceText("");
     // So the next purchase is not backdated by accident.
     setDate(null);
+    setContext(undefined);
   };
 
   const decide = (outcome: Outcome) => {
@@ -187,6 +190,7 @@ export function DecisionForm({
       tagId,
       outcome,
       ...(date ? { date } : {}),
+      ...(context ? { context } : {}),
     });
     if (!result.ok) return rejected(result.error, price.value);
 
@@ -211,7 +215,13 @@ export function DecisionForm({
       showError("Wait is for things you have not bought yet. Set the date to today.", "date");
       return;
     }
-    const result = onWait({ title, priceMinor: price.value, currency, tagId });
+    const result = onWait({
+      title,
+      priceMinor: price.value,
+      currency,
+      tagId,
+      ...(context ? { context } : {}),
+    });
     if (!result.ok) return rejected(result.error, price.value);
     setConfirmation(`Waiting on “${result.value.title}”. We’ll ask again in ${WAIT_DAYS} days.`);
     setNonce((n) => n + 1);
@@ -344,6 +354,8 @@ export function DecisionForm({
           Change this to log an earlier purchase. Your current rate is used.
         </p>
       </div>
+
+      <ContextPicker value={context} onChange={edit(setContext)} />
 
       <LiveMessage kind="error" id={ERROR_ID} nonce={nonce}>
         {error}
