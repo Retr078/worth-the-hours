@@ -1,7 +1,14 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { billsFor, billsPerHour, buildBill, effectiveRate, monthlyHours } from "@/lib/bills";
+import {
+  billsFor,
+  billsPerHour,
+  buildBill,
+  disposableRate,
+  monthlyHours,
+  rateBasis,
+} from "@/lib/bills";
 import { newId } from "@/lib/id";
 import { formatMoney, formatMoneyInput } from "@/lib/money";
 import type { Result } from "@/lib/result";
@@ -25,7 +32,7 @@ type Message = { id: number; kind: "error" | "status"; text: string };
 export function BillsPanel({ settings, unadjusted, onSave, onRemove, onResolve }: Props) {
   const currency = settings.activeCurrency;
   const bills = billsFor(settings, currency);
-  const rate = effectiveRate(settings, currency);
+  const rate = disposableRate(settings, currency);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
@@ -129,7 +136,11 @@ export function BillsPanel({ settings, unadjusted, onSave, onRemove, onResolve }
           <p className="font-semibold">
             After bills: {formatMoney(rate.value, currency)} per hour
           </p>
-          {settings.rates[currency]?.source.mode === "hourly" && (
+          {settings.pay?.[currency] ? (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Worked out from your pay details above.
+            </p>
+          ) : settings.rates[currency]?.source.mode === "hourly" && (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               Bills are spread over {Math.round(monthlyHours(settings, currency))} working
               hours a month. If that is wrong, update your work hours above.
@@ -180,7 +191,8 @@ export function BillsPanel({ settings, unadjusted, onSave, onRemove, onResolve }
         </div>
       </form>
 
-      {bills.length > 0 && unadjusted > 0 && (
+      {/* Taking bills off an old rate only matches disposable income without pay details. */}
+      {rateBasis(settings, currency) === "disposable" && !settings.pay?.[currency] && unadjusted > 0 && (
         <div role="group" aria-label="Earlier decisions" className="space-y-3">
           <p className="text-sm">
             Some decisions were made before you entered bills. Recalculating takes about{" "}

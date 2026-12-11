@@ -6,6 +6,8 @@ import { AnalyticsPanel } from "./AnalyticsPanel";
 import { useAppData } from "./AppDataProvider";
 import { BackupPanel } from "./BackupPanel";
 import { BillsPanel } from "./BillsPanel";
+import { PayPanel } from "./PayPanel";
+import { RateBasisPanel } from "./RateBasisPanel";
 import { beforeBills, billsFor } from "@/lib/bills";
 import { DecisionForm } from "./DecisionForm";
 import { FollowUpCard } from "./FollowUpCard";
@@ -14,6 +16,7 @@ import { dueWaiting } from "@/lib/waiting";
 import { weekSummary } from "@/lib/regret";
 import { formatHours } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
+import type { Settings } from "@/lib/types";
 import { WaitingPanel } from "./WaitingPanel";
 import { timeZoneFor } from "@/lib/settings";
 import { GoalPanel } from "./GoalPanel";
@@ -94,6 +97,26 @@ function ThisWeek() {
   );
 }
 
+/** One optional step at a time: bills first, then pay details. */
+function SetupPrompt({ settings }: { settings: Settings }) {
+  const currency = settings.activeCurrency;
+  const step =
+    billsFor(settings, currency).length === 0
+      ? { link: "Add your monthly bills", why: "to see what purchases cost from the money you have left." }
+      : !settings.pay?.[currency]
+        ? { link: "Add your pay details", why: "to see what an hour of your life really earns." }
+        : null;
+  if (!step) return null;
+  return (
+    <p className="text-sm text-zinc-600 dark:text-zinc-400">
+      <Link href="/settings" className="font-semibold underline">
+        {step.link}
+      </Link>{" "}
+      {step.why}
+    </p>
+  );
+}
+
 export function DecideView() {
   const { settings, decisions, tags, recordDecision, parkItem, addTag, setActiveCurrency } = useAppData();
   return (
@@ -104,14 +127,7 @@ export function DecideView() {
       <ThisWeek />
       <Prompts />
       <GoalProgress settings={settings} decisions={decisions} />
-      {settings && billsFor(settings, settings.activeCurrency).length === 0 && (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          <Link href="/settings" className="font-semibold underline">
-            Add your monthly bills
-          </Link>{" "}
-          to see what purchases cost from the money you have left.
-        </p>
-      )}
+      {settings && <SetupPrompt settings={settings} />}
       <DecisionForm
         settings={settings}
         tags={tags}
@@ -168,6 +184,9 @@ export function SettingsView() {
     decisions,
     waiting,
     saveSettings,
+    savePayDetails,
+    removePayDetails,
+    setRateBasis,
     saveBill,
     removeBill,
     resolveBeforeBills,
@@ -185,6 +204,14 @@ export function SettingsView() {
     <Page title="Settings">
       <SettingsForm key={restores} settings={settings} onSave={saveSettings} />
       {settings && (
+        <PayPanel
+          key={`pay-${settings.activeCurrency}-${restores}`}
+          settings={settings}
+          onSave={savePayDetails}
+          onRemove={removePayDetails}
+        />
+      )}
+      {settings && (
         <BillsPanel
           key={`${settings.activeCurrency}-${restores}`}
           settings={settings}
@@ -192,6 +219,13 @@ export function SettingsView() {
           onSave={saveBill}
           onRemove={removeBill}
           onResolve={resolveBeforeBills}
+        />
+      )}
+      {settings && (
+        <RateBasisPanel
+          key={`basis-${settings.activeCurrency}`}
+          settings={settings}
+          onChoose={setRateBasis}
         />
       )}
       {settings && (

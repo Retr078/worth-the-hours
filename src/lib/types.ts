@@ -5,7 +5,9 @@ import type {
   contextSchema,
   decisionSchema,
   goalSchema,
+  payDetailsSchema,
   profileSchema,
+  rateBasisSchema,
   rateConfigSchema,
   settingsSchema,
   tagSchema,
@@ -23,6 +25,8 @@ export type Outcome = "buy" | "skip";
 export type Bill = z.infer<typeof billSchema>;
 export type Context = z.infer<typeof contextSchema>;
 export type Goal = z.infer<typeof goalSchema>;
+export type PayDetails = z.infer<typeof payDetailsSchema>;
+export type RateBasis = z.infer<typeof rateBasisSchema>;
 export type Tag = z.infer<typeof tagSchema>;
 export type RateConfig = z.infer<typeof rateConfigSchema>;
 export type Profile = z.infer<typeof profileSchema>;

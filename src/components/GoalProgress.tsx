@@ -1,4 +1,4 @@
-import { effectiveRate } from "@/lib/bills";
+import { effectiveRate, hoursUnit, rateBasis } from "@/lib/bills";
 import { goalProgress } from "@/lib/goal";
 import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
@@ -51,7 +51,7 @@ export function GoalProgress({
         {leftMinor === 0
           ? "Goal reached!"
           : `${formatMoney(leftMinor, currency)} to go${
-              hours?.ok ? `, ${formatHours(hours.value)} of work` : ""
+              hours?.ok ? `, ${formatHours(hours.value)} ${hoursUnit(rateBasis(settings, currency))}` : ""
             }.`}
       </p>
     </section>

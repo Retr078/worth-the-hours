@@ -17,14 +17,32 @@ import {
   STORAGE_KEYS,
   type Repository,
 } from "@/lib/repository";
-import { beforeBills, keepRates, recalculate, removeBill, upsertBill } from "@/lib/bills";
+import {
+  beforeBills,
+  keepRates,
+  recalculate,
+  removeBill,
+  upsertBill,
+  withBasis,
+  withoutPay,
+  withPay,
+} from "@/lib/bills";
 import { createBackup, type BackupData } from "@/lib/backup";
 import type { Currency } from "@/lib/currency";
 import { newId } from "@/lib/id";
 import { withGoal, withoutGoal } from "@/lib/goal";
 import { fail, ok, type Result } from "@/lib/result";
 import { timeZoneFor, withActiveCurrency } from "@/lib/settings";
-import type { Bill, Decision, Outcome, Settings, Tag, WaitingItem } from "@/lib/types";
+import type {
+  Bill,
+  Decision,
+  Outcome,
+  PayDetails,
+  RateBasis,
+  Settings,
+  Tag,
+  WaitingItem,
+} from "@/lib/types";
 
 interface Snapshot {
   status: "loading" | "ready";
@@ -59,6 +77,11 @@ export interface AppActions {
   /** Adds a monthly bill, or replaces the one with the same id. */
   saveBill(bill: Bill): Result<Settings>;
   removeBill(id: string): Result<Settings>;
+  /** Pay details for the true net rate, in the active currency. */
+  savePayDetails(pay: PayDetails): Result<Settings>;
+  removePayDetails(): Result<Settings>;
+  /** Chooses which rate measures purchases in the active currency. */
+  setRateBasis(basis: RateBasis): Result<Settings>;
   /** Sets the savings goal for the active currency, or changes it. */
   saveGoal(name: string, amountText: string): Result<Settings>;
   removeGoal(): Result<Settings>;
@@ -191,8 +214,22 @@ export function AppDataProvider({
       return saved;
     };
 
+    /** Applies a change to the stored settings and saves the result. */
+    const changeSettings = (change: (settings: Settings) => Result<Settings>): Result<Settings> => {
+      const repo = repoRef.current;
+      if (!repo) return fail(NOT_READY);
+      const settings = currentSettings(repo);
+      if (!settings) return fail("Set your pay in Settings first.");
+      const next = change(settings);
+      return next.ok ? saveSettings(next.value) : next;
+    };
+
     return {
       saveSettings,
+
+      savePayDetails: (pay) => changeSettings((s) => withPay(s, s.activeCurrency, pay)),
+      removePayDetails: () => changeSettings((s) => withoutPay(s, s.activeCurrency)),
+      setRateBasis: (basis) => changeSettings((s) => withBasis(s, s.activeCurrency, basis)),
 
       setActiveCurrency(currency) {
         const repo = repoRef.current;

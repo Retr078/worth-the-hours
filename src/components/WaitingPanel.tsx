@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { effectiveRate } from "@/lib/bills";
+import { effectiveRate, hoursUnit, rateBasis } from "@/lib/bills";
 import { parseDayKey } from "@/lib/calendar";
 import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
@@ -40,7 +40,7 @@ function cost(item: WaitingItem, settings: Settings | null): string {
     { amountMinor: item.priceMinor, currency: item.currency },
     { amountMinor: rate.value, currency: item.currency },
   );
-  return hours.ok ? `${price}, ${formatHours(hours.value)} of work` : price;
+  return hours.ok ? `${price}, ${formatHours(hours.value)} ${hoursUnit(rateBasis(settings, item.currency))}` : price;
 }
 
 /** Asks about one parked item at a time, and lists the rest. */

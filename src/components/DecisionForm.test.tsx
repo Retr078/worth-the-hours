@@ -62,6 +62,33 @@ describe("DecisionForm", () => {
     expect(screen.getByText(/5h of work/)).toBeInTheDocument();
   });
 
+  it("shows disposable hours with the usual hours beside them", async () => {
+    const { user } = setup({
+      settings: {
+        ...settings,
+        bills: [{ id: "b1", name: "Rent", amountMinor: 173333, currency: "USD" }],
+      },
+    });
+    await user.type(screen.getByLabelText(/price/i), "100");
+    expect(screen.getByLabelText(/price/i)).toHaveAccessibleDescription(
+      /10h of disposable income.*\$10\.00\/hour after bills.*5h of work/,
+    );
+  });
+
+  it("calls the hours disposable income in the confirmation too", async () => {
+    const { user } = setup({
+      settings: {
+        ...settings,
+        bills: [{ id: "b1", name: "Rent", amountMinor: 173333, currency: "USD" }],
+      },
+    });
+    await user.type(screen.getByLabelText(/what is it/i), "Lamp");
+    await user.type(screen.getByLabelText(/price/i), "100");
+    await user.selectOptions(screen.getByLabelText(/^tag$/i), "t-fun");
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(screen.getByRole("status")).toHaveTextContent("of disposable income)");
+  });
+
   it("records a skip with the right input and confirms what was saved", async () => {
     const { user, onRecord } = setup();
 

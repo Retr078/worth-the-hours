@@ -509,4 +509,40 @@ describe("AppDataProvider logging context", () => {
     expect(result.current.decisions[0].context).toEqual({ mood: "stressed" });
     expect(result.current.decisions[0].createdAt).not.toBe(parked.createdAt);
   });
+
+  it("saves pay details, switches basis, and removes them", async () => {
+    const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(store) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const pay = {
+      grossMode: "annual",
+      grossMinor: 5_200_000,
+      paidHoursPerWeek: 40,
+      taxPercent: 20,
+      workCostsMinor: 0,
+      commuteHoursPerWeek: 0,
+      prepHoursPerWeek: 0,
+      paidWeeksOff: 0,
+      unpaidWeeksOff: 0,
+    } as const;
+
+    act(() => void result.current.savePayDetails(pay));
+    expect(result.current.settings?.pay?.USD).toEqual(pay);
+    act(() => void result.current.setRateBasis("net"));
+    expect(result.current.settings?.basis?.USD).toBe("net");
+    act(() => void result.current.removePayDetails());
+    expect(result.current.settings?.pay?.USD).toBeUndefined();
+    expect(result.current.settings?.basis?.USD).toBeUndefined();
+  });
+
+  it("cannot save pay details before a rate", async () => {
+    const { result } = renderHook(() => useAppData(), { wrapper: wrapperFor(memoryStore()) });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    for (const action of [
+      () => result.current.removePayDetails(),
+      () => result.current.setRateBasis("standard"),
+    ]) {
+      expect(action().ok).toBe(false);
+    }
+  });
 });

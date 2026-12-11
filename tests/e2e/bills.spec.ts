@@ -17,7 +17,9 @@ test("bills lower the rate and earlier decisions can be recalculated", async ({ 
 
   await page.goto("/");
   await page.getByLabel("Price (USD)").fill("50");
-  await expect(page.getByText("5h of work")).toBeVisible();
+  await expect(page.getByText("5h of disposable income")).toBeVisible();
+  // The usual figure, at $20, sits below.
+  await expect(page.getByText("2h 30m of work")).toBeVisible();
   await expect(page.getByText("after bills")).toBeVisible();
 
   await page.goto("/history");

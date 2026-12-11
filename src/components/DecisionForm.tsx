@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { billsFor, effectiveRate } from "@/lib/bills";
+import { effectiveRate, hoursUnit, otherRate, rateBasis } from "@/lib/bills";
 import { dayKey, dayPartsOf } from "@/lib/calendar";
 import { timeZoneFor } from "@/lib/settings";
 import { CURRENCIES, type Currency } from "@/lib/currency";
@@ -10,7 +10,7 @@ import type { DecisionInput } from "@/lib/decision";
 import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney, parseMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
-import type { Context, Decision, Outcome, Settings, Tag, WaitingItem } from "@/lib/types";
+import type { Context, Decision, Outcome, RateBasis, Settings, Tag, WaitingItem } from "@/lib/types";
 import { WAIT_DAYS, type WaitingInput } from "@/lib/waiting";
 import { ContextPicker } from "./ContextPicker";
 import { LiveMessage } from "./LiveMessage";
@@ -25,6 +25,12 @@ import {
 
 const ERROR_ID = "decision-error";
 const PREVIEW_ID = "price-preview";
+
+const SUFFIX: Record<RateBasis, string> = {
+  standard: "",
+  net: " true net",
+  disposable: " after bills",
+};
 
 /** Which input an error is about, so it can be marked invalid and linked. */
 type ErrorField = "title" | "price" | "tag" | "new-tag" | "date" | null;
@@ -128,13 +134,18 @@ export function DecisionForm({
     );
   }
 
+  const basis = rateBasis(settings, currency);
   const price = parseMoney(priceText, currency);
-  const hours = price.ok
-    ? hoursCost(
-        { amountMinor: price.value, currency },
-        { amountMinor: rate.value, currency },
-      )
-    : null;
+  const hoursAt = (rateMinor: number) =>
+    price.ok
+      ? hoursCost(
+          { amountMinor: price.value, currency },
+          { amountMinor: rateMinor, currency },
+        )
+      : null;
+  const hours = hoursAt(rate.value);
+  const second = otherRate(settings, currency);
+  const secondHours = second ? hoursAt(second.rateMinor) : null;
 
   // The preview is read with the field rather than announced on every keystroke.
   const priceDescribedBy = [
@@ -195,7 +206,7 @@ export function DecisionForm({
     if (!result.ok) return rejected(result.error, price.value);
 
     const { title: savedTitle, priceMinor, hoursCost: spentHours } = result.value;
-    const amount = `${formatMoney(priceMinor, currency)} (${formatHours(spentHours)} of work)`;
+    const amount = `${formatMoney(priceMinor, currency)} (${formatHours(spentHours)} ${hoursUnit(basis)})`;
     setConfirmation(
       outcome === "skip"
         ? `Skipped “${savedTitle}”. You saved ${amount}.`
@@ -281,11 +292,17 @@ export function DecisionForm({
         <div id={PREVIEW_ID}>
           {hours?.ok && (
             <p className="mt-2 text-lg font-semibold">
-              {formatHours(hours.value)} of work
+              {formatHours(hours.value)} {hoursUnit(basis)}
               <span className="ml-2 text-sm font-normal text-zinc-600 dark:text-zinc-400">
                 at {formatMoney(rate.value, currency)}/hour
-                {billsFor(settings, currency).length > 0 && " after bills"}
+                {SUFFIX[basis]}
               </span>
+            </p>
+          )}
+          {second && secondHours?.ok && (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              {formatHours(secondHours.value)} {hoursUnit(second.basis)}
+              {SUFFIX[second.basis] && ` (${SUFFIX[second.basis].trim()})`}
             </p>
           )}
         </div>

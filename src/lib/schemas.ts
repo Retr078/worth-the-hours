@@ -58,8 +58,8 @@ export const decisionSchema = decisionInputSchema.extend({
   /** "YYYY-MM-DD" the follow-up was put off to, if the user chose "Ask me later". */
   askAgainOn: z.iso.date().optional(),
   /**
-   * Set once bills are accounted for: the rate was taken after bills, or the user
-   * chose what to do. Missing means it predates them, as all older data does.
+   * Set once bills are accounted for: bills were entered when it was made (the
+   * rate then followed the user's chosen basis), or the user chose what to do. Missing means it predates them, as all older data does.
    */
   rateBasis: z.literal("settled").optional(),
 });
@@ -119,6 +119,27 @@ export const goalSchema = z.object({
   since: z.iso.datetime(),
 });
 
+const weeklyHours = z.number().min(0).max(168);
+const weeksOff = z.number().min(0).max(51);
+
+/** What the true net rate is worked out from, for one currency. */
+export const payDetailsSchema = z.object({
+  /** Whether `grossMinor` is a year's salary or an hourly wage. */
+  grossMode: z.enum(["annual", "hourly"]),
+  grossMinor: positiveInt,
+  paidHoursPerWeek: z.number().gt(0).max(168),
+  /** The user's own effective rate; the app has no tax tables. */
+  taxPercent: z.number().min(0).lt(100),
+  /** Per year. */
+  workCostsMinor: z.number().int().min(0),
+  commuteHoursPerWeek: weeklyHours,
+  prepHoursPerWeek: weeklyHours,
+  paidWeeksOff: weeksOff,
+  unpaidWeeksOff: weeksOff,
+}).refine((p) => p.paidWeeksOff + p.unpaidWeeksOff < 52, "Your weeks off cover the whole year.");
+
+export const rateBasisSchema = z.enum(["standard", "net", "disposable"]);
+
 /** One rate per currency, since rates are never converted between currencies. */
 export const settingsSchema = z.object({
   activeCurrency: currencySchema,
@@ -127,4 +148,7 @@ export const settingsSchema = z.object({
   profile: profileSchema.optional(),
   bills: z.array(billSchema).optional(),
   goals: z.partialRecord(currencySchema, goalSchema).optional(),
+  pay: z.partialRecord(currencySchema, payDetailsSchema).optional(),
+  /** Which rate purchases are measured with. Missing means the default. */
+  basis: z.partialRecord(currencySchema, rateBasisSchema).optional(),
 });

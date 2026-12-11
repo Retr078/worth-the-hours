@@ -28,6 +28,30 @@ describe("BillsPanel", () => {
     expect(screen.getByText(/\$17\.12 per hour/)).toBeInTheDocument();
   });
 
+  it("does not offer to recalculate earlier decisions once there are pay details", () => {
+    const pay = {
+      grossMode: "annual",
+      grossMinor: 5_200_000,
+      paidHoursPerWeek: 40,
+      taxPercent: 20,
+      workCostsMinor: 0,
+      commuteHoursPerWeek: 0,
+      prepHoursPerWeek: 0,
+      paidWeeksOff: 0,
+      unpaidWeeksOff: 0,
+    } as const;
+    render(
+      <BillsPanel
+        settings={{ ...settings, pay: { USD: pay } }}
+        unadjusted={2}
+        onSave={vi.fn()}
+        onRemove={vi.fn()}
+        onResolve={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Recalculate/ })).not.toBeInTheDocument();
+  });
+
   it("adds a bill", async () => {
     const { user, onSave } = setup();
     await user.type(screen.getByLabelText("Bill name"), "Power");
