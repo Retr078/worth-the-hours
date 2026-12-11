@@ -104,12 +104,17 @@ export const profileSchema = z.object({
   workType: z.enum(["full", "part"]).optional(),
 });
 
-/** A regular monthly cost, taken from pay before purchases are measured. */
+/** A regular cost, taken from pay before purchases are measured. */
 export const billSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1, "Enter a name for the bill.").max(60),
+  /** Per month, or per year when `period` says so. */
   amountMinor: positiveInt,
   currency: currencySchema,
+  /** Missing means monthly, as all older bills are. */
+  period: z.literal("annual").optional(),
+  /** Listed in the subscription drain. */
+  subscription: z.literal(true).optional(),
 });
 
 /** Something to save for, filled by purchases skipped from `since` on. */

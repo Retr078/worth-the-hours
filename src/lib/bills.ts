@@ -7,12 +7,16 @@ import { billSchema } from "./schemas";
 import type { Bill, Decision, PayDetails, RateBasis, Settings } from "./types";
 
 const TOO_MUCH =
-  "Your monthly bills would take all of your pay, leaving no hourly rate. Nothing was changed.";
+  "Your bills would take all of your pay, leaving no hourly rate. Nothing was changed.";
 
 export const billsFor = (settings: Settings | null, currency: Currency): Bill[] =>
   (settings?.bills ?? []).filter((b) => b.currency === currency);
 
-const totalOf = (bills: readonly Bill[]) => bills.reduce((sum, b) => sum + b.amountMinor, 0);
+export const annualOf = (bill: Bill): number =>
+  bill.period === "annual" ? bill.amountMinor : bill.amountMinor * 12;
+
+/** A month's share of the bills; yearly ones count a twelfth. */
+const totalOf = (bills: readonly Bill[]) => bills.reduce((sum, b) => sum + annualOf(b), 0) / 12;
 
 /** The breakdown of this currency's pay details, if they are filled in and add up. */
 function payFor(settings: Settings | null, currency: Currency) {
@@ -169,10 +173,18 @@ export function buildBill(
   amountText: string,
   currency: Currency,
   id: string,
+  options: { period?: "monthly" | "annual"; subscription?: boolean } = {},
 ): Result<Bill> {
   const amount = parseMoney(amountText, currency);
   if (!amount.ok) return amount;
-  const parsed = billSchema.safeParse({ id, name, amountMinor: amount.value, currency });
+  const parsed = billSchema.safeParse({
+    id,
+    name,
+    amountMinor: amount.value,
+    currency,
+    ...(options.period === "annual" ? { period: "annual" } : {}),
+    ...(options.subscription ? { subscription: true } : {}),
+  });
   return parsed.success
     ? ok(parsed.data)
     : fail(parsed.error.issues[0]?.message ?? "Invalid bill.");

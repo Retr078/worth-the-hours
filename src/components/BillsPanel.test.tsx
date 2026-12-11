@@ -62,6 +62,45 @@ describe("BillsPanel", () => {
     );
   });
 
+  it("adds a yearly subscription", async () => {
+    const { user, onSave } = setup();
+    await user.type(screen.getByLabelText("Bill name"), "Cloud");
+    await user.selectOptions(screen.getByLabelText("How often"), "annual");
+    await user.type(screen.getByLabelText("Yearly amount (USD)"), "480");
+    await user.click(screen.getByRole("checkbox", { name: "This is a subscription" }));
+    await user.click(screen.getByRole("button", { name: "Add bill" }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ amountMinor: 48_000, period: "annual", subscription: true }),
+    );
+    expect(screen.getByLabelText("How often")).toHaveValue("monthly");
+    expect(screen.getByRole("checkbox", { name: "This is a subscription" })).not.toBeChecked();
+  });
+
+  it("keeps a yearly bill yearly when it is edited", async () => {
+    const onSave = vi.fn(() => ok(settings));
+    const cloud = {
+      id: "c",
+      name: "Cloud",
+      amountMinor: 48_000,
+      currency: "USD",
+      period: "annual",
+      subscription: true,
+    } as const;
+    render(
+      <BillsPanel
+        settings={{ ...settings, bills: [cloud] }}
+        unadjusted={0}
+        onSave={onSave}
+        onRemove={vi.fn()}
+        onResolve={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("listitem")).toHaveTextContent("$480.00 a year");
+    await userEvent.click(screen.getByRole("button", { name: "Edit Cloud" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save bill" }));
+    expect(onSave).toHaveBeenCalledWith(cloud);
+  });
+
   it("edits a bill in place", async () => {
     const { user, onSave } = setup();
     await user.click(screen.getByRole("button", { name: "Edit Rent" }));

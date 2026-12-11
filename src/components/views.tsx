@@ -23,6 +23,7 @@ import { GoalPanel } from "./GoalPanel";
 import { GoalProgress } from "./GoalProgress";
 import { HistoryList } from "./HistoryList";
 import { SettingsForm } from "./SettingsForm";
+import { SubscriptionDrain } from "./SubscriptionDrain";
 import { TagsPanel } from "./TagsPanel";
 import { LiveMessage } from "./LiveMessage";
 
@@ -221,6 +222,7 @@ export function SettingsView() {
           onResolve={resolveBeforeBills}
         />
       )}
+      {settings && <SubscriptionDrain settings={settings} />}
       {settings && (
         <RateBasisPanel
           key={`basis-${settings.activeCurrency}`}
