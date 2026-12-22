@@ -6,7 +6,12 @@ import { GoalProgress } from "./GoalProgress";
 const settings: Settings = {
   activeCurrency: "USD",
   rates: {},
-  goals: { USD: { name: "Trip", targetMinor: 10000, since: "2026-01-01T00:00:00.000Z" } },
+  goals: {
+    USD: {
+      selectedId: "first",
+      items: [{ id: "first", name: "Trip", targetMinor: 10000, since: "2026-01-01T00:00:00.000Z" }],
+    },
+  },
 };
 const skip: Decision = {
   id: "d",

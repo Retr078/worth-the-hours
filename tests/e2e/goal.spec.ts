@@ -21,6 +21,21 @@ test("a goal fills as purchases are skipped, and stays after a reload", async ({
   await expect(goal).toContainText("$60.00 to go");
 });
 
+test("shows how far a purchase pushes the goal back", async ({ page }) => {
+  await seed(page, { settings: SETTINGS, tags: TAGS });
+  await page.goto("/settings");
+  await page.getByLabel("Goal name").fill("Trip");
+  await page.getByLabel("Target amount (USD)").fill("1000");
+  await page.getByLabel("Saved each month (USD)").fill("100");
+  await page.getByRole("button", { name: "Set goal" }).click();
+  await expect(page.getByRole("radio", { name: /Trip/ })).toBeChecked();
+
+  await page.goto("/");
+  await page.getByLabel(/^Price/).fill("50");
+  await page.getByText("See the full picture").click();
+  await expect(page.getByText("if you buy this (2 weeks later)")).toBeVisible();
+});
+
 // Loaded directly: Firefox crashes if this scan follows the page visits above.
 for (const colorScheme of ["light", "dark"] as const) {
   for (const path of ["/", "/settings"]) {

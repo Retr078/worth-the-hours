@@ -19,6 +19,8 @@ interface Props {
   onDecide: (id: string, outcome: Outcome) => Result<Decision>;
   onPostpone: (id: string) => Result<WaitingItem>;
   onRemove: (id: string) => Result<void>;
+  /** What buying the item would do to the savings goal, if that can be said. */
+  delayNote?: (item: WaitingItem) => string | null;
 }
 
 function dayLabel(key: string): string {
@@ -44,7 +46,7 @@ function cost(item: WaitingItem, settings: Settings | null): string {
 }
 
 /** Asks about one parked item at a time, and lists the rest. */
-export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRemove }: Props) {
+export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRemove, delayNote }: Props) {
   const regionRef = useRef<HTMLDivElement>(null);
   /** The id is bumped so an identical error is announced again. */
   const [error, setError] = useState({ id: 0, text: "" });
@@ -53,6 +55,7 @@ export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRem
   const [removing, setRemoving] = useState<string | null>(null);
 
   const current = due[0];
+  const currentNote = current ? delayNote?.(current) : null;
   const others = items.filter((item) => item.id !== current?.id);
 
   const announce = (text: string) =>
@@ -91,6 +94,7 @@ export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRem
             Still thinking it over?
           </h2>
           <p>{`You waited on “${current.title}” (${cost(current, settings)}). Buy it or skip it?`}</p>
+          {currentNote && <p className="text-sm">{currentNote}</p>}
           {/* A double-click must not also answer the item that takes this one's place. */}
           <div
             className="grid gap-3 sm:grid-cols-3"
@@ -124,49 +128,53 @@ export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRem
         <details className={cardClass}>
           <summary className="cursor-pointer font-semibold">Waiting list ({others.length})</summary>
           <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
-            {others.map((item) => (
-              <li key={item.id} className="space-y-2 py-3">
-                <p className="break-words">
-                  <span className="font-medium">{item.title}</span>
-                  <span className="block text-sm text-zinc-600 dark:text-zinc-400">
-                    {cost(item, settings)}.{" "}
-                    {due.includes(item) ? "Due now" : `Asking on ${dayLabel(item.askAgainOn)}`}.
-                  </span>
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={secondaryButton}
-                    aria-label={`Buy ${item.title}`}
-                    onClick={() => decide(item, "buy")}
-                  >
-                    Buy
-                  </button>
-                  <button
-                    type="button"
-                    className={secondaryButton}
-                    aria-label={`Skip ${item.title}`}
-                    onClick={() => decide(item, "skip")}
-                  >
-                    Skip
-                  </button>
-                  {/* One button for both steps, so keyboard focus stays put. */}
-                  <button
-                    type="button"
-                    className={secondaryButton}
-                    aria-label={`${removing === item.id ? "Confirm removing" : "Remove"} ${item.title}`}
-                    onClick={() =>
-                      removing === item.id
-                        ? finish(onRemove(item.id), `Removed “${item.title}”.`)
-                        : (setRemoving(item.id), announce(`Press again to remove “${item.title}”.`))
-                    }
-                    onBlur={() => setRemoving(null)}
-                  >
-                    {removing === item.id ? "Confirm remove" : "Remove"}
-                  </button>
-                </div>
-              </li>
-            ))}
+            {others.map((item) => {
+              const note = delayNote?.(item);
+              return (
+                <li key={item.id} className="space-y-2 py-3">
+                  <p className="break-words">
+                    <span className="font-medium">{item.title}</span>
+                    <span className="block text-sm text-zinc-600 dark:text-zinc-400">
+                      {cost(item, settings)}.{" "}
+                      {due.includes(item) ? "Due now" : `Asking on ${dayLabel(item.askAgainOn)}`}.
+                    </span>
+                    {note && <span className="block text-sm">{note}</span>}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={secondaryButton}
+                      aria-label={`Buy ${item.title}`}
+                      onClick={() => decide(item, "buy")}
+                    >
+                      Buy
+                    </button>
+                    <button
+                      type="button"
+                      className={secondaryButton}
+                      aria-label={`Skip ${item.title}`}
+                      onClick={() => decide(item, "skip")}
+                    >
+                      Skip
+                    </button>
+                    {/* One button for both steps, so keyboard focus stays put. */}
+                    <button
+                      type="button"
+                      className={secondaryButton}
+                      aria-label={`${removing === item.id ? "Confirm removing" : "Remove"} ${item.title}`}
+                      onClick={() =>
+                        removing === item.id
+                          ? finish(onRemove(item.id), `Removed “${item.title}”.`)
+                          : (setRemoving(item.id), announce(`Press again to remove “${item.title}”.`))
+                      }
+                      onBlur={() => setRemoving(null)}
+                    >
+                      {removing === item.id ? "Confirm remove" : "Remove"}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}

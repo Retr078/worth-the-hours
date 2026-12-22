@@ -13,6 +13,7 @@ import type { Result } from "@/lib/result";
 import type { Context, Decision, Outcome, RateBasis, Settings, Tag, WaitingItem } from "@/lib/types";
 import { WAIT_DAYS, type WaitingInput } from "@/lib/waiting";
 import { ContextPicker } from "./ContextPicker";
+import { GoalImpact } from "./GoalImpact";
 import { LiveMessage } from "./LiveMessage";
 import {
   cardClass,
@@ -38,6 +39,8 @@ type ErrorField = "title" | "price" | "tag" | "new-tag" | "date" | null;
 interface Props {
   settings: Settings | null;
   tags: Tag[];
+  /** Past decisions, for how far the goal has come. */
+  decisions?: readonly Decision[];
   onRecord: (input: DecisionInput) => Result<Decision>;
   /** Parks the item without deciding. */
   onWait: (input: WaitingInput) => Result<WaitingItem>;
@@ -49,6 +52,7 @@ interface Props {
 export function DecisionForm({
   settings,
   tags,
+  decisions = [],
   onRecord,
   onWait,
   onAddTag,
@@ -306,6 +310,15 @@ export function DecisionForm({
             </p>
           )}
         </div>
+        {/* Outside the described region, so typing does not read it all out. */}
+        {price.ok && (
+          <GoalImpact
+            settings={settings}
+            decisions={decisions}
+            currency={currency}
+            priceMinor={price.value}
+          />
+        )}
       </div>
 
       <div>

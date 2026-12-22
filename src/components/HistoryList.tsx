@@ -22,9 +22,11 @@ interface Props {
   onUpdate?: (id: string, input: DecisionInput) => Result<Decision>;
   /** The zone dates are shown in. Defaults to this browser's. */
   timeZone?: string;
+  /** What this price means for the savings goal, if that can be said. */
+  delayNote?: (decision: Decision) => string | null;
 }
 
-export function HistoryList({ decisions, tags, onDelete, onUpdate, timeZone }: Props) {
+export function HistoryList({ decisions, tags, onDelete, onUpdate, timeZone, delayNote }: Props) {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   /** The row whose Edit button should take focus once its form has closed. */
@@ -200,6 +202,7 @@ export function HistoryList({ decisions, tags, onDelete, onUpdate, timeZone }: P
             const bought = decision.outcome === "buy";
             const confirming = pendingId === decision.id;
             const editing = editingId === decision.id;
+            const note = delayNote?.(decision);
             return (
               <li key={decision.id} className={cardClass}>
                 <div className="flex items-start justify-between gap-4">
@@ -229,6 +232,9 @@ export function HistoryList({ decisions, tags, onDelete, onUpdate, timeZone }: P
                         </span>
                       )}
                     </p>
+                    {note && (
+                      <p className="break-words text-sm text-zinc-600 dark:text-zinc-400">{note}</p>
+                    )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-2">
                     <span className="font-semibold">

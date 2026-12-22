@@ -48,6 +48,8 @@ export const decisionSchema = decisionInputSchema.extend({
   hourlyRateAtDecisionMinor: positiveInt,
   hoursCost: z.number().nonnegative(),
   createdAt: z.iso.datetime(),
+  /** The goal selected when it was made, which a skip counts toward. */
+  goalId: z.string().min(1).optional(),
   /**
    * When the item was really first logged. Unlike `createdAt`, backdating never
    * changes it. Older data has none.
@@ -119,10 +121,30 @@ export const billSchema = z.object({
 
 /** Something to save for, filled by purchases skipped from `since` on. */
 export const goalSchema = z.object({
+  id: z.string().min(1),
   name: z.string().trim().min(1, "Enter a name for the goal.").max(60),
   targetMinor: positiveInt,
+  /** What is put aside each month. Without it the goal has no date. */
+  monthlyMinor: positiveInt.optional(),
   since: z.iso.datetime(),
 });
+
+/** The id given to the one goal saved before there could be several. */
+export const FIRST_GOAL_ID = "first";
+
+const goalListShape = z
+  .object({ selectedId: z.string().min(1), items: z.array(goalSchema).min(1) })
+  .refine((list) => new Set(list.items.map((g) => g.id)).size === list.items.length)
+  .refine((list) => list.items.some((g) => g.id === list.selectedId));
+
+/** One currency's goals. Older data holds a single goal, which becomes the list. */
+const goalListSchema = z.preprocess(
+  (value) =>
+    value && typeof value === "object" && !("items" in value)
+      ? { selectedId: FIRST_GOAL_ID, items: [{ ...value, id: FIRST_GOAL_ID }] }
+      : value,
+  goalListShape,
+);
 
 const weeklyHours = z.number().min(0).max(168);
 const weeksOff = z.number().min(0).max(51);
@@ -152,7 +174,7 @@ export const settingsSchema = z.object({
   /** Missing until the user completes first-use setup. */
   profile: profileSchema.optional(),
   bills: z.array(billSchema).optional(),
-  goals: z.partialRecord(currencySchema, goalSchema).optional(),
+  goals: z.partialRecord(currencySchema, goalListSchema).optional(),
   pay: z.partialRecord(currencySchema, payDetailsSchema).optional(),
   /** Which rate purchases are measured with. Missing means the default. */
   basis: z.partialRecord(currencySchema, rateBasisSchema).optional(),

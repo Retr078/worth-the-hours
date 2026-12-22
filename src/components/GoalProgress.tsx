@@ -1,8 +1,9 @@
 import { effectiveRate, hoursUnit, rateBasis } from "@/lib/bills";
-import { goalProgress } from "@/lib/goal";
+import { goalEta, goalProgress, selectedGoal } from "@/lib/goal";
 import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
 import type { Decision, Settings } from "@/lib/types";
+import { goalDate, goalToday } from "./GoalImpact";
 import { cardClass } from "./ui";
 
 /** How far the active currency's goal has come. Nothing without a goal. */
@@ -14,7 +15,7 @@ export function GoalProgress({
   decisions: readonly Decision[];
 }) {
   const currency = settings?.activeCurrency ?? "USD";
-  const goal = settings?.goals?.[currency];
+  const goal = selectedGoal(settings, currency);
   if (!goal) return null;
 
   const { savedMinor, leftMinor } = goalProgress(goal, currency, decisions);
@@ -27,6 +28,8 @@ export function GoalProgress({
         )
       : null;
 
+  // The price only matters for the delay, which is not shown here.
+  const eta = goalEta(leftMinor, goal.monthlyMinor, 1, goalToday(settings));
   const filled = Math.min(savedMinor, goal.targetMinor);
   const percent = Math.floor((filled * 100) / goal.targetMinor);
 
@@ -54,6 +57,13 @@ export function GoalProgress({
               hours?.ok ? `, ${formatHours(hours.value)} ${hoursUnit(rateBasis(settings, currency))}` : ""
             }.`}
       </p>
+      {eta.kind !== "reached" && (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          {eta.kind === "never"
+            ? "No date: nothing is saved each month."
+            : `At ${formatMoney(goal.monthlyMinor!, currency)} a month: ${goalDate(eta.date)}.`}
+        </p>
+      )}
     </section>
   );
 }

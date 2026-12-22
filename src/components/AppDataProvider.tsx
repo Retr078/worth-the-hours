@@ -30,7 +30,12 @@ import {
 import { createBackup, type BackupData } from "@/lib/backup";
 import type { Currency } from "@/lib/currency";
 import { newId } from "@/lib/id";
-import { withGoal, withoutGoal } from "@/lib/goal";
+import {
+  withGoal,
+  withoutGoal,
+  withSelectedGoal,
+  type GoalFormValues,
+} from "@/lib/goal";
 import { fail, ok, type Result } from "@/lib/result";
 import { timeZoneFor, withActiveCurrency } from "@/lib/settings";
 import type {
@@ -82,9 +87,10 @@ export interface AppActions {
   removePayDetails(): Result<Settings>;
   /** Chooses which rate measures purchases in the active currency. */
   setRateBasis(basis: RateBasis): Result<Settings>;
-  /** Sets the savings goal for the active currency, or changes it. */
-  saveGoal(name: string, amountText: string): Result<Settings>;
-  removeGoal(): Result<Settings>;
+  /** Adds a savings goal in the active currency, or changes the one with its id. */
+  saveGoal(values: GoalFormValues): Result<Settings>;
+  selectGoal(id: string): Result<Settings>;
+  removeGoal(id: string): Result<Settings>;
   /** Settles decisions made before any bills: recalculate them or keep them. */
   /** The value is how many could not be changed and are still waiting. */
   resolveBeforeBills(recalculateThem: boolean): Result<number>;
@@ -230,6 +236,10 @@ export function AppDataProvider({
       savePayDetails: (pay) => changeSettings((s) => withPay(s, s.activeCurrency, pay)),
       removePayDetails: () => changeSettings((s) => withoutPay(s, s.activeCurrency)),
       setRateBasis: (basis) => changeSettings((s) => withBasis(s, s.activeCurrency, basis)),
+      saveGoal: (values) =>
+        changeSettings((s) => withGoal(s, s.activeCurrency, values, new Date())),
+      selectGoal: (id) => changeSettings((s) => withSelectedGoal(s, s.activeCurrency, id)),
+      removeGoal: (id) => changeSettings((s) => ok(withoutGoal(s, s.activeCurrency, id))),
 
       setActiveCurrency(currency) {
         const repo = repoRef.current;
@@ -403,23 +413,6 @@ export function AppDataProvider({
         const settings = currentSettings(repo);
         if (!settings) return fail("Set your pay in Settings first.");
         return saveSettings(removeBill(settings, id));
-      },
-
-      saveGoal(name, amountText) {
-        const repo = repoRef.current;
-        if (!repo) return fail(NOT_READY);
-        const settings = currentSettings(repo);
-        if (!settings) return fail("Set your pay in Settings first.");
-        const next = withGoal(settings, settings.activeCurrency, name, amountText, new Date());
-        return next.ok ? saveSettings(next.value) : next;
-      },
-
-      removeGoal() {
-        const repo = repoRef.current;
-        if (!repo) return fail(NOT_READY);
-        const settings = currentSettings(repo);
-        if (!settings) return fail("Set your pay in Settings first.");
-        return saveSettings(withoutGoal(settings, settings.activeCurrency));
       },
 
       resolveBeforeBills(recalculateThem) {

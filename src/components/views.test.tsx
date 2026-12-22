@@ -178,10 +178,10 @@ describe("savings goal", () => {
     await user.type(await screen.findByLabelText("Goal name"), "Trip");
     await user.type(screen.getByLabelText("Target amount (USD)"), "50");
     await user.click(screen.getByRole("button", { name: "Set goal" }));
-    expect(stored().USD).toMatchObject({ name: "Trip", targetMinor: 5000 });
+    expect(stored().USD.items).toMatchObject([{ name: "Trip", targetMinor: 5000 }]);
 
-    await user.click(screen.getByRole("button", { name: "Remove goal" }));
-    await user.click(screen.getByRole("button", { name: "Confirm removing goal" }));
+    await user.click(screen.getByRole("button", { name: "Remove Trip" }));
+    await user.click(screen.getByRole("button", { name: "Confirm removing Trip" }));
     expect(stored()).toEqual({});
   });
 });

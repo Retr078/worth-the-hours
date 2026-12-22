@@ -21,6 +21,8 @@ import { WaitingPanel } from "./WaitingPanel";
 import { timeZoneFor } from "@/lib/settings";
 import { GoalPanel } from "./GoalPanel";
 import { GoalProgress } from "./GoalProgress";
+import { delayLookup } from "@/lib/goal";
+import { FIRST_GOAL_ID } from "@/lib/schemas";
 import { HistoryList } from "./HistoryList";
 import { SettingsForm } from "./SettingsForm";
 import { SubscriptionDrain } from "./SubscriptionDrain";
@@ -58,6 +60,7 @@ function Prompts() {
   // Fixed when the page opens: prompts are counted in whole days, so it need not tick.
   const [now] = useState(() => new Date());
   const timeZone = timeZoneFor(settings);
+  const delayFor = useMemo(() => delayLookup(settings, decisions), [settings, decisions]);
   const parkedDue = useMemo(() => dueWaiting(waiting, now, timeZone), [waiting, now, timeZone]);
   const followUps = useMemo(
     () => dueFollowUps(decisions, now, timeZone),
@@ -66,6 +69,10 @@ function Prompts() {
   return (
     <>
       <WaitingPanel
+        delayNote={(item) => {
+          const found = delayFor(item.currency, item.priceMinor);
+          return found && `Buying it delays ${found.goal} by ${found.delay}.`;
+        }}
         items={waiting}
         due={parkedDue}
         settings={settings}
@@ -132,6 +139,7 @@ export function DecideView() {
       <DecisionForm
         settings={settings}
         tags={tags}
+        decisions={decisions}
         onRecord={recordDecision}
         onWait={parkItem}
         onAddTag={addTag}
@@ -144,6 +152,7 @@ export function DecideView() {
 export function HistoryView() {
   const { decisions, tags, settings, deleteDecision, updateDecision } = useAppData();
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const delayFor = useMemo(() => delayLookup(settings, decisions), [settings, decisions]);
 
   const handleDelete = (id: string) => {
     const result = deleteDecision(id);
@@ -155,6 +164,12 @@ export function HistoryView() {
     <Page title="History">
       <LiveMessage kind="error">{deleteError}</LiveMessage>
       <HistoryList
+        delayNote={(d) => {
+          // A skip counted toward the goal of its day; a buy weighs on today's.
+          const goalId = d.outcome === "skip" ? (d.goalId ?? FIRST_GOAL_ID) : undefined;
+          const found = delayFor(d.currency, d.priceMinor, goalId);
+          return found && `${found.delay} of saving for ${found.goal}`;
+        }}
         decisions={decisions}
         tags={tags}
         onDelete={handleDelete}
@@ -192,6 +207,7 @@ export function SettingsView() {
     removeBill,
     resolveBeforeBills,
     saveGoal,
+    selectGoal,
     removeGoal,
     tags,
     renameTag,
@@ -235,6 +251,7 @@ export function SettingsView() {
           key={`goal-${settings.activeCurrency}-${restores}`}
           settings={settings}
           onSave={saveGoal}
+          onSelect={selectGoal}
           onRemove={removeGoal}
         />
       )}

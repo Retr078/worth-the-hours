@@ -58,6 +58,7 @@ export function buildDecision(
     rateBasis: billsFor(settings, data.currency).length ? "settled" : undefined,
     createdAt: createdAt.value,
     loggedAt,
+    goalId: settings?.goals?.[data.currency]?.selectedId,
   });
   return decision.success
     ? ok(decision.data)
@@ -84,6 +85,7 @@ export function rebuildDecision(
 
   let rateMinor: number;
   let rateBasis = existing.rateBasis;
+  let goalId = existing.goalId;
   if (data.currency === existing.currency) {
     rateMinor = existing.hourlyRateAtDecisionMinor;
   } else {
@@ -91,6 +93,8 @@ export function rebuildDecision(
     if (!rate.ok) return rate;
     rateMinor = rate.value;
     rateBasis = billsFor(settings, data.currency).length ? "settled" : undefined;
+    // Goals belong to a currency, so the old one no longer applies.
+    goalId = settings?.goals?.[data.currency]?.selectedId;
   }
 
   const hours = hoursCost(
@@ -116,6 +120,7 @@ export function rebuildDecision(
     ...existing,
     ...data,
     createdAt,
+    goalId,
     followUp,
     rateBasis,
     hourlyRateAtDecisionMinor: rateMinor,
