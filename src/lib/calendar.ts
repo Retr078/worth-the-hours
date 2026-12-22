@@ -81,6 +81,17 @@ export function dayPartsOf(instant: Date, timeZone: string): DayParts {
   return { year, month, day };
 }
 
+/** The hour of the day, 0 to 23, it is in `timeZone` at this instant. */
+export function hourOf(instant: Date, timeZone: string): number {
+  return wallClock(instant, timeZone).hour;
+}
+
+/** The weekday in `timeZone` at this instant, counted from Monday = 0 to Sunday = 6. */
+export function weekdayOf(instant: Date, timeZone: string): number {
+  const { year, month, day } = dayPartsOf(instant, timeZone);
+  return (new Date(Date.UTC(year, month, day)).getUTCDay() + 6) % 7;
+}
+
 /** How far `timeZone` is ahead of UTC at this instant, in milliseconds. */
 function offsetMs(instant: Date, timeZone: string): number {
   const w = wallClock(instant, timeZone);

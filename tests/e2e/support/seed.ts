@@ -50,6 +50,8 @@ export interface SeedDecision {
   hourlyRateAtDecisionMinor: number;
   hoursCost: number;
   createdAt: string;
+  loggedAt?: string;
+  context?: Record<string, string>;
 }
 
 /** Builds a saved decision made `daysAgo` days before now. */
@@ -61,6 +63,9 @@ export function decision(input: {
   outcome: "buy" | "skip";
   daysAgo: number;
   currency?: Currency;
+  /** Whether it has a real logging time, the same moment as the decision. */
+  loggedAt?: boolean;
+  context?: Record<string, string>;
 }): SeedDecision {
   const currency = input.currency ?? "USD";
   const rate = SETTINGS.rates[currency]!.hourlyRateMinor;
@@ -74,6 +79,10 @@ export function decision(input: {
     hourlyRateAtDecisionMinor: rate,
     hoursCost: input.priceMinor / rate,
     createdAt: new Date(Date.now() - input.daysAgo * 86_400_000).toISOString(),
+    ...(input.loggedAt
+      ? { loggedAt: new Date(Date.now() - input.daysAgo * 86_400_000).toISOString() }
+      : {}),
+    ...(input.context ? { context: input.context } : {}),
   };
 }
 

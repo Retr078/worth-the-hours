@@ -21,6 +21,7 @@ import { monthsWithData, periodRange, yearsWithData, type Period } from "@/lib/p
 import type { Decision, Tag, WaitingItem } from "@/lib/types";
 import { regretStats } from "@/lib/regret";
 import { SavedChart, TagChart, TimeChart } from "./charts";
+import { TriggerInsights } from "./TriggerInsights";
 import { LiveMessage } from "./LiveMessage";
 import { cardClass, fieldClass, labelClass } from "./ui";
 
@@ -324,6 +325,7 @@ export function AnalyticsPanel({ decisions, tags, waiting = [], defaultCurrency,
         {waitingForDates && (
           <p className={cardClass}>Choose a start and an end date to see your analytics.</p>
         )}
+        <TriggerInsights decisions={decisions} timeZone={zone} />
       </div>
     );
   }
@@ -359,6 +361,7 @@ export function AnalyticsPanel({ decisions, tags, waiting = [], defaultCurrency,
       <div className="space-y-5">
         {filters}
         {statusSection}
+        <TriggerInsights decisions={decisions} timeZone={zone} />
         <div className={`${cardClass} space-y-2`}>
           <p>No {currency} decisions in this period.</p>
           <Link
@@ -490,6 +493,8 @@ export function AnalyticsPanel({ decisions, tags, waiting = [], defaultCurrency,
           <SavedChart rows={savedRows} metric={metric} currency={currency} />
         </div>
       </section>
+
+      <TriggerInsights decisions={decisions} timeZone={zone} />
     </div>
   );
 }

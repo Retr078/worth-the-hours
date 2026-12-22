@@ -414,3 +414,39 @@ describe("AnalyticsPanel status with nothing in the period", () => {
     expect(within(status).getByText("Waiting").parentElement).toHaveTextContent("1");
   });
 });
+
+describe("AnalyticsPanel trigger insights", () => {
+  it("says what unlocks them while entries lack logging times", () => {
+    setup();
+    expect(screen.getByRole("heading", { name: /patterns in when you buy/i })).toBeInTheDocument();
+    expect(screen.getByText(/15 more entries/)).toBeInTheDocument();
+  });
+
+  it("shows the heatmap once 15 entries have logging times", () => {
+    const logged = Array.from({ length: 15 }, (_, i) =>
+      decision({ title: `Logged ${i}`, loggedAt: new Date(2026, 5, 10, 12).toISOString() }),
+    );
+    setup({ decisions: logged, timeZone: "UTC" });
+    expect(screen.getByRole("table", { name: /time of day and weekday/i })).toBeInTheDocument();
+  });
+
+  it("ignores the chosen period", () => {
+    const old = Array.from({ length: 15 }, (_, i) => {
+      const at = new Date(2020, 0, 10, 12).toISOString();
+      return decision({ title: `Old ${i}`, createdAt: at, loggedAt: at });
+    });
+    setup({ decisions: old, timeZone: "UTC" });
+    expect(screen.getByRole("table", { name: /time of day and weekday/i })).toBeInTheDocument();
+  });
+
+  it("is there even when the chosen period has no decisions", () => {
+    setup({ decisions: [] });
+    expect(screen.getByRole("heading", { name: /patterns in when you buy/i })).toBeInTheDocument();
+  });
+
+  it("keeps the patterns while a custom range is incomplete", async () => {
+    const { user } = setup();
+    await user.selectOptions(screen.getByLabelText(/^period$/i), "custom");
+    expect(screen.getByRole("heading", { name: /patterns in when you buy/i })).toBeInTheDocument();
+  });
+});

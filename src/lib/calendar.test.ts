@@ -7,9 +7,11 @@ import {
   daysBetween,
   daysInMonth,
   firstOfMonth,
+  hourOf,
   isValidTimeZone,
   listTimeZones,
   monthKey,
+  weekdayOf,
   parseDayKey,
   startOfDay,
 } from "./calendar";
@@ -136,5 +138,21 @@ describe("time zones", () => {
 
     expect(ms / 86_400_000).not.toBe(62);
     expect(daysBetween(start, end)).toBe(62);
+  });
+});
+
+describe("hourOf and weekdayOf", () => {
+  it("reads the hour in the given zone", () => {
+    const at = new Date("2026-06-29T23:30:00.000Z");
+    expect(hourOf(at, "UTC")).toBe(23);
+    expect(hourOf(at, "Asia/Tokyo")).toBe(8);
+    expect(hourOf(new Date("2026-06-29T00:00:00.000Z"), "UTC")).toBe(0);
+  });
+
+  it("numbers the weekday from Monday = 0, in the given zone", () => {
+    const at = new Date("2026-06-29T23:30:00.000Z"); // a Monday in UTC
+    expect(weekdayOf(at, "UTC")).toBe(0);
+    expect(weekdayOf(at, "Asia/Tokyo")).toBe(1);
+    expect(weekdayOf(new Date("2026-07-05T12:00:00.000Z"), "UTC")).toBe(6);
   });
 });
