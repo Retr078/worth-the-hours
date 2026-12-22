@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createBackup, MAX_BACKUP_CHARS, parseBackup, type BackupData } from "./backup";
+import { createBackup, MAX_BACKUP_CHARS, MAX_BACKUP_ITEMS, parseBackup, type BackupData } from "./backup";
 import { createLocalStorageRepository, STORAGE_KEYS, type KeyValueStore } from "./repository";
 
 const data: BackupData = {
@@ -115,5 +115,25 @@ describe("save file", () => {
     const result = createLocalStorageRepository(store).replaceAll(data);
     expect(result.ok).toBe(false);
     expect([...map]).toEqual([[STORAGE_KEYS.tags, "[]"]]);
+  });
+});
+
+describe("hostile save files", () => {
+  const withDecision = (change: object) =>
+    createBackup({ ...data, decisions: [{ ...data.decisions[0], ...change }] }, now);
+
+  it.each(["1999-12-31T23:59:59.000Z", "9999-12-31T00:00:00.000Z"])("rejects a decision dated %s", (createdAt) => {
+    expect(parseBackup(withDecision({ createdAt })).ok).toBe(false);
+  });
+
+  it("rejects a waiting item from the far future", () => {
+    const text = createBackup({ ...data, waiting: [{ ...data.waiting[0], createdAt: "9999-01-01T00:00:00.000Z" }] }, now);
+    expect(parseBackup(text).ok).toBe(false);
+  });
+
+  it.each(["decisions", "tags", "waiting"])("rejects too many %s without checking each one", (key) => {
+    const file = JSON.parse(createBackup(data, now));
+    file[key] = new Array(MAX_BACKUP_ITEMS + 1).fill(1);
+    expect(parseBackup(JSON.stringify(file)).ok).toBe(false);
   });
 });

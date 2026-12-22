@@ -8,20 +8,33 @@ import { decisionSchema, settingsSchema, tagSchema, waitingSchema } from "./sche
  */
 export const MAX_BACKUP_CHARS = 20_000_000;
 
+/** Far more than browser storage can hold; stops a crafted file exhausting memory. */
+export const MAX_BACKUP_ITEMS = 50_000;
+
 const NOT_OURS = "That is not a Time-Cost save file, or it is damaged. Nothing was changed.";
 
 const uniqueIds = (items: readonly { id: string }[]) =>
   new Set(items.map((item) => item.id)).size === items.length;
+
+/** A date outside these years would make the all-time charts build endless months. */
+const plausible = (item: { createdAt: string }) => {
+  const year = new Date(item.createdAt).getUTCFullYear();
+  return year >= 2000 && year < 2100;
+};
+
+/** The count is checked first, so an oversized list is never validated item by item. */
+const list = <T extends z.ZodType<{ id: string }>>(item: T) =>
+  z.array(z.unknown()).max(MAX_BACKUP_ITEMS).pipe(z.array(item).refine(uniqueIds));
 
 const backupSchema = z.object({
   app: z.literal("time-cost"),
   version: z.literal(1),
   exportedAt: z.iso.datetime(),
   settings: settingsSchema.nullable(),
-  tags: z.array(tagSchema).refine(uniqueIds),
-  decisions: z.array(decisionSchema).refine(uniqueIds),
+  tags: list(tagSchema),
+  decisions: list(decisionSchema.refine(plausible)),
   /** Save files made before "Wait" have none. */
-  waiting: z.array(waitingSchema).refine(uniqueIds).default([]),
+  waiting: list(waitingSchema.refine(plausible)).prefault([]),
 });
 
 export type Backup = z.infer<typeof backupSchema>;

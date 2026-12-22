@@ -3,6 +3,10 @@ import { isValidTimeZone } from "./calendar";
 import { CONTEXT_OPTIONS } from "./context";
 import { CURRENCIES } from "./currency";
 
+// Zod otherwise probes for eval to compile validators, which the
+// Content-Security-Policy blocks. Set before any schema is built.
+z.config({ jitless: true });
+
 export const currencySchema = z.enum(CURRENCIES);
 
 const positiveInt = z.number().int().positive();

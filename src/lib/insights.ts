@@ -179,7 +179,9 @@ export function cumulativeSavedRows(
       const minor = total.minor + b.savedMinor;
       const hours = total.hours + b.savedHours;
       const saved = metric === "money" ? toMajor(minor, currency) : hours;
-      return { minor, hours, rows: [...total.rows, { label: b.label, saved }] };
+      // Pushes to the array this reduce owns: copying it each time is quadratic.
+      total.rows.push({ label: b.label, saved });
+      return { minor, hours, rows: total.rows };
     },
     { minor: 0, hours: 0, rows: [] },
   ).rows;

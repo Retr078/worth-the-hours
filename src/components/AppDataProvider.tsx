@@ -56,6 +56,8 @@ interface Snapshot {
   decisions: Decision[];
   waiting: WaitingItem[];
   loadError: string | null;
+  /** The stored settings exist but cannot be read. */
+  settingsUnreadable: boolean;
 }
 
 export interface AppActions {
@@ -98,6 +100,9 @@ export interface AppActions {
   exportBackup(): Result<string>;
   /** Replaces everything stored with the contents of a save file. */
   importBackup(data: BackupData): Result<void>;
+  /** The stored text of everything, readable or not. */
+  exportRaw(): Result<string>;
+  discardSettings(): Result<void>;
 }
 
 export interface AppData extends Snapshot, AppActions {}
@@ -111,6 +116,7 @@ const initial: Snapshot = {
   decisions: [],
   waiting: [],
   loadError: null,
+  settingsUnreadable: false,
 };
 
 function load(repo: Repository): Snapshot {
@@ -127,6 +133,7 @@ function load(repo: Repository): Snapshot {
     decisions: decisions.ok ? decisions.value : [],
     waiting: waiting.ok ? waiting.value : [],
     loadError: firstError && !firstError.ok ? firstError.error : null,
+    settingsUnreadable: !settings.ok,
   };
 }
 
@@ -462,6 +469,19 @@ export function AppDataProvider({
         const replaced = repo.replaceAll(data);
         if (replaced.ok) setData(load(repo));
         return replaced;
+      },
+
+      exportRaw() {
+        const repo = repoRef.current;
+        return repo ? repo.readRaw() : fail(NOT_READY);
+      },
+
+      discardSettings() {
+        const repo = repoRef.current;
+        if (!repo) return fail(NOT_READY);
+        const discarded = repo.discardSettings();
+        if (discarded.ok) setData(load(repo));
+        return discarded;
       },
 
       deleteDecision(id) {

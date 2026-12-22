@@ -41,7 +41,12 @@ export interface Repository {
   saveWaiting(item: WaitingItem): Result<WaitingItem>;
   deleteWaiting(id: string): Result<void>;
   getSettings(): Result<Settings | null>;
+  /** Refuses while the stored settings cannot be read, so they are not lost. */
   saveSettings(settings: Settings): Result<Settings>;
+  /** Everything stored, exactly as it is, so unreadable data can still be kept. */
+  readRaw(): Result<string>;
+  /** Deletes only the settings. For when they cannot be read and the user chooses to start over. */
+  discardSettings(): Result<void>;
   listTags(): Result<Tag[]>;
   addTag(name: string): Result<Tag>;
   renameTag(id: string, name: string): Result<Tag>;
@@ -201,8 +206,28 @@ export function createLocalStorageRepository(store: KeyValueStore): Repository {
       if (!parsed.success) {
         return fail(parsed.error.issues[0]?.message ?? "Invalid settings.");
       }
+      const current = read(store, STORAGE_KEYS.settings, settingsSchema, "settings");
+      if (!current.ok) return current;
       const saved = write(store, STORAGE_KEYS.settings, parsed.data, "settings");
       return saved.ok ? ok(parsed.data) : saved;
+    },
+
+    readRaw() {
+      try {
+        const entries = Object.values(STORAGE_KEYS).map((key) => [key, store.getItem(key)]);
+        return ok(JSON.stringify(Object.fromEntries(entries)));
+      } catch {
+        return fail("Could not read the stored data.");
+      }
+    },
+
+    discardSettings() {
+      try {
+        store.removeItem(STORAGE_KEYS.settings);
+        return ok(undefined);
+      } catch {
+        return fail("Could not delete the settings.");
+      }
     },
 
     listTags: loadTags,

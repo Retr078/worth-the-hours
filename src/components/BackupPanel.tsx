@@ -23,7 +23,7 @@ function readText(file: File): Promise<string> {
   });
 }
 
-function download(text: string, name: string) {
+export function download(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;

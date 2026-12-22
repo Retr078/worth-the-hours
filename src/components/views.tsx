@@ -24,6 +24,7 @@ import { GoalProgress } from "./GoalProgress";
 import { delayLookup } from "@/lib/goal";
 import { FIRST_GOAL_ID } from "@/lib/schemas";
 import { HistoryList } from "./HistoryList";
+import { RecoveryPanel } from "./RecoveryPanel";
 import { SettingsForm } from "./SettingsForm";
 import { SubscriptionDrain } from "./SubscriptionDrain";
 import { TagsPanel } from "./TagsPanel";
@@ -293,7 +294,8 @@ export function SettingsView() {
 
 /** First-use setup: name, time zone and pay, from which the hourly rate is worked out. */
 export function OnboardingView({ onRestored }: { onRestored?: () => void }) {
-  const { settings, decisions, waiting, saveSettings, exportBackup, importBackup } = useAppData();
+  const { settings, settingsUnreadable, decisions, waiting, saveSettings, exportBackup, importBackup } =
+    useAppData();
   const [restores, setRestores] = useState(0);
   return (
     <Page title="Welcome to Time-Cost">
@@ -302,16 +304,21 @@ export function OnboardingView({ onRestored }: { onRestored?: () => void }) {
         name, where you are, and what you earn. Enter an hourly rate, or your monthly income
         and we will work out the hourly rate for you.
       </p>
-      <SettingsForm
-        key={restores}
-        settings={settings}
-        onSave={saveSettings}
-        variant="onboarding"
-      />
+      {settingsUnreadable ? (
+        <RecoveryPanel />
+      ) : (
+        <SettingsForm
+          key={restores}
+          settings={settings}
+          onSave={saveSettings}
+          variant="onboarding"
+        />
+      )}
       {/* Someone who cleared their browser lands here, so restoring must be possible. */}
       <BackupPanel
         // Older data can reach this screen, so let it be saved before it is replaced.
-        onExport={decisions.length + waiting.length > 0 ? exportBackup : undefined}
+        // A normal save file cannot be made from unreadable settings; the panel above covers that.
+        onExport={!settingsUnreadable && decisions.length + waiting.length > 0 ? exportBackup : undefined}
         onImport={(data) => {
           const result = importBackup(data);
           if (result.ok) {

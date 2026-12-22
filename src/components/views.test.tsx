@@ -341,3 +341,21 @@ describe("OnboardingView and AppShell", () => {
     expect(screen.getAllByRole("status").length).toBeGreaterThan(0);
   });
 });
+
+describe("OnboardingView with unreadable settings", () => {
+  it("offers to save the data or start over, and only discards once confirmed", async () => {
+    const user = userEvent.setup();
+    const store = memoryStore({ [STORAGE_KEYS.settings]: "{broken" });
+    renderWith(store, <OnboardingView />);
+
+    expect(await screen.findByRole("button", { name: /download stored data/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/your name/i)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /start over/i }));
+    expect(store.getItem(STORAGE_KEYS.settings)).toBe("{broken");
+    await user.click(screen.getByRole("button", { name: /delete my settings/i }));
+
+    expect(store.getItem(STORAGE_KEYS.settings)).toBeNull();
+    expect(screen.getByLabelText(/name/i)).toBeInTheDocument();
+  });
+});

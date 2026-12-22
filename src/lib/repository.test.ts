@@ -272,3 +272,28 @@ describe("waiting items", () => {
     expect(listed.ok && listed.value[0].tagId).toBe("t2");
   });
 });
+
+describe("unreadable settings", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("are never overwritten by a save", () => {
+    localStorage.setItem(STORAGE_KEYS.settings, "{broken");
+    const repo = createLocalStorageRepository(localStorage);
+    expect(repo.saveSettings(settings).ok).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEYS.settings)).toBe("{broken");
+  });
+
+  it("can be copied out as stored, then discarded on purpose", () => {
+    localStorage.setItem(STORAGE_KEYS.settings, "{broken");
+    localStorage.setItem(STORAGE_KEYS.decisions, "[]");
+    const repo = createLocalStorageRepository(localStorage);
+
+    const raw = repo.readRaw();
+    expect(raw.ok && JSON.parse(raw.value)[STORAGE_KEYS.settings]).toBe("{broken");
+
+    expect(repo.discardSettings().ok).toBe(true);
+    expect(localStorage.getItem(STORAGE_KEYS.settings)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.decisions)).toBe("[]");
+    expect(repo.saveSettings(settings).ok).toBe(true);
+  });
+});
