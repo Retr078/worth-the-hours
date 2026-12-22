@@ -1,8 +1,11 @@
 @import "tailwindcss";
 
+/* Dark mode follows the class set from the theme choice, not the media query. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #eef1f8;
+  --foreground: #14204a;
 }
 
 @theme inline {
@@ -10,17 +13,73 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-clock: var(--font-barlow), var(--font-geist-sans), sans-serif;
+
+  /* The neutrals are tinted toward the time clock's ink navy. */
+  --color-zinc-50: #f6f8fc;
+  --color-zinc-100: #e6eaf5;
+  --color-zinc-200: #d5dbec;
+  --color-zinc-300: #c0c8e0;
+  --color-zinc-400: #a7b0d4;
+  --color-zinc-500: #626b91;
+  --color-zinc-600: #4a5478;
+  --color-zinc-700: #333d63;
+  --color-zinc-800: #232c4e;
+  --color-zinc-900: #151b33;
+  --color-zinc-950: #0c1022;
+
+  --color-cobalt-300: #8aa6ff;
+  --color-cobalt-600: #1f47c4;
+  --color-cobalt-700: #17369a;
+  --color-ticket: #14204a;
+  --color-punch: #ffc83d;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root.dark {
+  --background: #0c1022;
+  --foreground: #eaeefc;
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+::selection {
+  background: #ffc83d;
+  color: #14204a;
+}
+
+/* ---- Buy, Skip and Wait ---- */
+@keyframes punch-in { from { opacity: 0; transform: scale(1.7); } }
+@keyframes bank {
+  30% { opacity: 1; transform: translate(calc(var(--dx) * 0.4), -14px); }
+  to { opacity: 0; transform: translate(var(--dx), 50px) scale(0.3); }
+}
+@keyframes fill { from { transform: scaleX(var(--from)); } to { transform: scaleX(var(--to)); } }
+@keyframes jolt { 50% { transform: translateY(4px); } }
+@keyframes hole { from { transform: scale(0); } }
+@keyframes chad {
+  from { opacity: 1; }
+  to { opacity: 0; transform: translate(12px, 70px) rotate(140deg); }
+}
+@keyframes flip { 50% { transform: scaleX(0); } }
+@keyframes ticket-in { from { opacity: 0; transform: translateY(16px); } }
+
+[data-effect] { animation: ticket-in 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+.fx-punch-in { animation: punch-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: var(--delay); }
+.fx-skip { animation: bank 650ms ease-in forwards; animation-delay: calc(var(--delay) + 250ms); }
+.fx-buy { animation: jolt 160ms ease-out; animation-delay: calc(var(--delay) + 200ms); }
+.fx-wait { animation: flip 320ms ease-in-out both; animation-delay: var(--delay); }
+.fx-hole { animation: hole 140ms ease-out both; animation-delay: calc(var(--delay) + 200ms); }
+.fx-chad { opacity: 0; animation: chad 600ms cubic-bezier(0.4, 0, 1, 1); animation-delay: calc(var(--delay) + 260ms); }
+.fx-fill { transform: scaleX(var(--to)); animation: fill 700ms cubic-bezier(0.16, 1, 0.3, 1) 600ms backwards; }
+.fx-stripes { background: repeating-linear-gradient(45deg, #ffc83d 0 4px, #7a621f 4px 8px); }
+
+/* The ticket still appears and says what happened; nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  [data-effect], [data-effect] *, .fx-punch-in { animation: none !important; }
+  .fx-chad { display: none; }
 }

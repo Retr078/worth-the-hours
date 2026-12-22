@@ -17,7 +17,7 @@ export const WAIT_CHOICES = [
 
 export type WaitHours = (typeof WAIT_CHOICES)[number]["hours"];
 
-export const DEFAULT_WAIT_HOURS: WaitHours = 72;
+export const DEFAULT_WAIT_HOURS: WaitHours = 24;
 
 const HOUR_MS = 3_600_000;
 

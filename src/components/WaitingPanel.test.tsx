@@ -61,7 +61,7 @@ describe("WaitingPanel", () => {
     await user.click(screen.getByRole("button", { name: "Skip it" }));
     await user.click(screen.getByRole("button", { name: "Wait again" }));
     expect(onDecide.mock.calls).toEqual([["w1", "buy"], ["w1", "skip"]]);
-    expect(onPostpone).toHaveBeenCalledWith("w1", 72);
+    expect(onPostpone).toHaveBeenCalledWith("w1", 24);
   });
 
   it("waits again for the chosen time", async () => {

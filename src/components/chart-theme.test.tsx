@@ -31,7 +31,6 @@ function mockMedia(initial: Record<string, boolean>) {
   };
 }
 
-const DARK = "(prefers-color-scheme: dark)";
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
 afterEach(() => {
@@ -39,35 +38,28 @@ afterEach(() => {
 });
 
 describe("useChartTheme", () => {
-  it("uses the light colours by default, with an orange that reaches 3:1 on white", () => {
-    mockMedia({ [DARK]: false });
-    const { result } = renderHook(() => useChartTheme());
-    expect(result.current.surface).toBe("#ffffff");
-    expect(result.current.spent).toBe("#d9500f");
-    expect(result.current.saved).toBe("#257de0");
+  const root = document.documentElement;
+  afterEach(() => {
+    root.className = "";
   });
 
-  it("uses the dark colours in dark mode", () => {
-    mockMedia({ [DARK]: true });
+  it("uses the light colours by default", () => {
     const { result } = renderHook(() => useChartTheme());
-    expect(result.current.surface).toBe("#18181b");
+    expect(result.current).toMatchObject({ surface: "#ffffff", spent: "#d9500f", saved: "#008a6a" });
   });
 
-  it("follows the system when the mode changes", () => {
-    const media = mockMedia({ [DARK]: false });
+  it("uses the dark colours when the app is in dark mode", () => {
+    root.classList.add("dark");
     const { result } = renderHook(() => useChartTheme());
-
-    act(() => media.set(DARK, true));
-
-    expect(result.current.surface).toBe("#18181b");
+    expect(result.current.surface).toBe("#151b33");
   });
 
-  it("stops listening when unmounted", () => {
-    const media = mockMedia({ [DARK]: false });
-    const { unmount } = renderHook(() => useChartTheme());
-    expect(media.listenerCount(DARK)).toBe(1);
-    unmount();
-    expect(media.listenerCount(DARK)).toBe(0);
+  it("follows the app when the mode changes", async () => {
+    const { result } = renderHook(() => useChartTheme());
+    await act(async () => {
+      root.classList.add("dark");
+    });
+    expect(result.current.surface).toBe("#151b33");
   });
 });
 

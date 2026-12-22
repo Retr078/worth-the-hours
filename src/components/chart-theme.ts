@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 export interface ChartTheme {
-  /** Series 1 (blue): money and time saved by skipping. */
+  /** Series 1 (green): money and time saved by skipping. */
   saved: string;
-  /** Series 2 (orange): money and time spent. */
+  /** Series 2 (orange-red): money and time spent. */
   spent: string;
   grid: string;
   text: string;
@@ -11,38 +11,36 @@ export interface ChartTheme {
 }
 
 /**
- * Categorical slots 1 and 2 of the reference palette, validated for colour-blind
- * separation and normal-vision distance against each surface. The light orange is
- * darkened to reach 3:1 on white (WCAG 1.4.11); every chart still ships a legend
- * and a data table, so colour is never the only way to read it.
+ * Saved is teal-green and spent is orange-red, matching the buttons. Both pairs
+ * pass lightness, colour-blind separation and 3:1 contrast checks on their
+ * surface; every chart also ships a legend and a data table.
  */
 const LIGHT: ChartTheme = {
-  saved: "#257de0",
+  saved: "#008a6a",
   spent: "#d9500f",
-  grid: "#e4e4e7",
-  text: "#52525b",
+  grid: "#d5dbec",
+  text: "#4a5478",
   surface: "#ffffff",
 };
 
 const DARK: ChartTheme = {
-  saved: "#338ced",
-  spent: "#e76624",
-  grid: "#3f3f46",
-  text: "#a1a1aa",
-  surface: "#18181b",
+  saved: "#199e85",
+  spent: "#e0601f",
+  grid: "#333d63",
+  text: "#a7b0d4",
+  surface: "#151b33",
 };
 
-const QUERY = "(prefers-color-scheme: dark)";
 const canMatch = () => typeof window !== "undefined" && typeof window.matchMedia === "function";
 
+/** The theme is a class on <html>, set from the user's choice or the system. */
 function subscribe(onChange: () => void): () => void {
-  if (!canMatch()) return () => {};
-  const media = window.matchMedia(QUERY);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
 }
 
-const isDark = () => canMatch() && window.matchMedia(QUERY).matches;
+const isDark = () => document.documentElement.classList.contains("dark");
 
 /** Chart colours for the current light or dark mode. Light on the server. */
 export function useChartTheme(): ChartTheme {

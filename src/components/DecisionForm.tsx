@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState, type CSSProperties } from "react";
 import { effectiveRate, hoursUnit, otherRate, rateBasis } from "@/lib/bills";
 import { dayKey, dayPartsOf } from "@/lib/calendar";
 import { timeZoneFor } from "@/lib/settings";
 import { CURRENCIES, type Currency } from "@/lib/currency";
 import type { DecisionInput } from "@/lib/decision";
 import { formatHours, hoursCost } from "@/lib/hours";
+import { goalProgress, selectedGoal } from "@/lib/goal";
 import { formatMoney, parseMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
 import type { Context, Decision, Outcome, RateBasis, Settings, Tag, WaitingItem } from "@/lib/types";
@@ -20,15 +21,17 @@ import {
   type WaitingInput,
 } from "@/lib/waiting";
 import { ContextPicker } from "./ContextPicker";
+import { DecisionEffect, type Effect } from "./DecisionEffect";
 import { GoalImpact } from "./GoalImpact";
 import { LiveMessage } from "./LiveMessage";
 import {
+  buyButton,
   cardClass,
   fieldClass,
   labelClass,
   secondaryButton,
   successButton,
-  primaryButton,
+  waitButton,
 } from "./ui";
 
 const ERROR_ID = "decision-error";
@@ -78,6 +81,10 @@ export function DecisionForm({
   const [confirmation, setConfirmation] = useState<string | null>(null);
   /** Bumped for every message so one identical to the last is announced again. */
   const [nonce, setNonce] = useState(0);
+  /** The animation for the choice just saved. */
+  const [effect, setEffect] = useState<(Effect & { id: number }) | null>(null);
+  const endEffect = useCallback(() => setEffect(null), []);
+  const play = (next: Effect) => setEffect((last) => ({ ...next, id: (last?.id ?? 0) + 1 }));
 
   const currency = settings?.activeCurrency ?? "USD";
   const rate = effectiveRate(settings, currency);
@@ -225,7 +232,17 @@ export function DecisionForm({
         : `Bought “${savedTitle}”. You spent ${amount}.`,
     );
     setNonce((n) => n + 1);
+    play({ kind: outcome, hours: spentHours, goal: outcome === "skip" ? goalFill(priceMinor) : undefined });
     reset();
+  };
+
+  /** The selected goal before and after `skippedMinor` more, as fractions. */
+  const goalFill = (skippedMinor: number): Effect["goal"] => {
+    const goal = selectedGoal(settings, currency);
+    if (!goal) return undefined;
+    const { savedMinor } = goalProgress(goal, currency, decisions);
+    const part = (minor: number) => Math.min(1, minor / goal.targetMinor);
+    return { name: goal.name, from: part(savedMinor), to: part(savedMinor + skippedMinor) };
   };
 
   const wait = () => {
@@ -251,6 +268,7 @@ export function DecisionForm({
     if (!result.ok) return rejected(result.error, price.value);
     setConfirmation(`Waiting on “${result.value.title}”. We’ll ask again in ${waitLabel(waitHours)}.`);
     setNonce((n) => n + 1);
+    play({ kind: "wait", hours: hours?.ok ? hours.value : 0, waitHours });
     reset();
   };
 
@@ -306,13 +324,28 @@ export function DecisionForm({
         />
         <div id={PREVIEW_ID}>
           {hours?.ok && (
-            <p className="mt-2 text-lg font-semibold">
-              {formatHours(hours.value)} {hoursUnit(basis)}
-              <span className="ml-2 text-sm font-normal text-zinc-600 dark:text-zinc-400">
-                at {formatMoney(rate.value, currency)}/hour
-                {SUFFIX[basis]}
-              </span>
-            </p>
+            <div className="mt-2 rounded-2xl bg-ticket p-4 text-white">
+              <p>
+                <span className="block font-clock text-5xl font-bold leading-none tabular-nums">
+                  {formatHours(hours.value)} {hoursUnit(basis)}
+                </span>
+                <span className="mt-1 block text-sm text-zinc-300">
+                  at {formatMoney(rate.value, currency)}/hour
+                  {SUFFIX[basis]}
+                </span>
+              </p>
+              {/* One block for each hour punched in to pay for it. */}
+              <div aria-hidden="true" className="mt-3 flex flex-wrap items-center gap-1.5">
+                {Array.from({ length: Math.min(Math.ceil(hours.value), 24) }, (_, i) => (
+                  <span
+                    key={i}
+                    className="fx-punch-in size-5 rounded bg-punch"
+                    style={{ "--delay": `${i * 30}ms` } as CSSProperties}
+                  />
+                ))}
+                {hours.value > 24 && <span className="text-sm">+{Math.ceil(hours.value) - 24}</span>}
+              </div>
+            </div>
           )}
           {second && secondHours?.ok && (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -406,13 +439,13 @@ export function DecisionForm({
       </LiveMessage>
 
       <div className="grid grid-cols-3 gap-3">
-        <button type="button" className={primaryButton} onClick={() => decide("buy")}>
+        <button type="button" className={buyButton} onClick={() => decide("buy")}>
           Buy
         </button>
         <button type="button" className={successButton} onClick={() => decide("skip")}>
           Skip
         </button>
-        <button type="button" className={secondaryButton} onClick={wait}>
+        <button type="button" className={waitButton} onClick={wait}>
           Wait
         </button>
       </div>
@@ -437,6 +470,7 @@ export function DecisionForm({
         Buy records what you spend. Skip records what you save. Wait asks
         again after the time set in “Wait for”.
       </p>
+      {effect && <DecisionEffect key={effect.id} effect={effect} onDone={endEffect} />}
     </form>
   );
 }

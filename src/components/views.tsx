@@ -27,6 +27,7 @@ import { HistoryList } from "./HistoryList";
 import { RecoveryPanel } from "./RecoveryPanel";
 import { SettingsForm } from "./SettingsForm";
 import { SubscriptionDrain } from "./SubscriptionDrain";
+import { ThemePicker } from "./ThemePicker";
 import { TagsPanel } from "./TagsPanel";
 import { LiveMessage } from "./LiveMessage";
 
@@ -235,6 +236,7 @@ export function SettingsView() {
   return (
     <Page title="Settings">
       <SettingsForm key={restores} settings={settings} onSave={saveSettings} />
+      <ThemePicker />
       {settings && (
         <PayPanel
           key={`pay-${settings.activeCurrency}-${restores}`}

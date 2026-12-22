@@ -381,10 +381,10 @@ describe("Wait", () => {
 
     expect(onWait).toHaveBeenCalledWith(
       { title: "Lamp", priceMinor: 3000, currency: "USD", tagId: "t-fun" },
-      72,
+      24,
     );
     expect(onRecord).not.toHaveBeenCalled();
-    expect(screen.getByText(/ask again in 72 hours/i, { selector: "[role=status] *" })).toBeInTheDocument();
+    expect(screen.getByText(/ask again in 24 hours/i, { selector: "[role=status] *" })).toBeInTheDocument();
     expect(screen.getByLabelText("What is it?")).toHaveValue("");
   });
 
@@ -392,11 +392,11 @@ describe("Wait", () => {
     const onWait = parked();
     const { user } = setup({ onWait });
     await fill(user);
-    expect(screen.getByLabelText("Wait for")).toHaveValue("72");
-    await user.selectOptions(screen.getByLabelText("Wait for"), "24 hours");
+    expect(screen.getByLabelText("Wait for")).toHaveValue("24");
+    await user.selectOptions(screen.getByLabelText("Wait for"), "72 hours");
     await user.click(screen.getByRole("button", { name: "Wait" }));
-    expect(onWait).toHaveBeenCalledWith(expect.anything(), 24);
-    expect(screen.getByText(/ask again in 24 hours/i, { selector: "[role=status] *" })).toBeInTheDocument();
+    expect(onWait).toHaveBeenCalledWith(expect.anything(), 72);
+    expect(screen.getByText(/ask again in 72 hours/i, { selector: "[role=status] *" })).toBeInTheDocument();
   });
 
   it("offers 24 hours, 72 hours and 7 days", () => {
@@ -473,7 +473,29 @@ describe("DecisionForm context chips", () => {
 
     expect(onWait).toHaveBeenCalledWith(
       expect.objectContaining({ context: { source: "social" } }),
-      72,
+      24,
     );
+  });
+});
+
+describe("DecisionForm animations", () => {
+  it.each([
+    ["Skip", "skip"],
+    ["Buy", "buy"],
+    ["Wait", "wait"],
+  ])("plays the %s animation after the choice is saved", async (button, kind) => {
+    const { user, container } = setup({ onWait: vi.fn((input) => ok({ ...input, id: "w1", createdAt: "2026-06-15T12:00:00.000Z", askAgainOn: "2026-06-16" })) });
+    await user.type(screen.getByLabelText("What is it?"), "Lamp");
+    await user.type(screen.getByLabelText(/^price/i), "30");
+    await user.selectOptions(screen.getByLabelText("Tag"), "Entertainment");
+    expect(container.querySelector("[data-effect]")).toBeNull();
+    await user.click(screen.getByRole("button", { name: button }));
+    expect(container.querySelector("[data-effect]")).toHaveAttribute("data-effect", kind);
+  });
+
+  it("plays nothing when the entry is refused", async () => {
+    const { user, container } = setup();
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(container.querySelector("[data-effect]")).toBeNull();
   });
 });

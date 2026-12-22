@@ -13,20 +13,21 @@ const input: WaitingInput = { title: " Headphones ", priceMinor: 10000, currency
 const now = new Date("2026-06-29T23:30:00.000Z");
 
 const parked = () => {
-  const built = buildWaiting(input, now, "w1", "UTC");
+  const built = buildWaiting(input, now, "w1", "UTC", 72);
   if (!built.ok) throw new Error(built.error);
   return built.value;
 };
 
 describe("waiting", () => {
-  it("parks an item to ask again exactly 72 hours later by default", () => {
-    expect(parked()).toEqual({
+  it("parks an item to ask again exactly 24 hours later by default", () => {
+    const built = buildWaiting(input, now, "w1", "UTC");
+    expect(built.ok && built.value).toEqual({
       ...input,
       title: "Headphones",
       id: "w1",
       createdAt: now.toISOString(),
-      askAgainAt: "2026-07-02T23:30:00.000Z",
-      askAgainOn: "2026-07-02",
+      askAgainAt: "2026-06-30T23:30:00.000Z",
+      askAgainOn: "2026-06-30",
     });
   });
 
@@ -51,7 +52,7 @@ describe("waiting", () => {
   });
 
   it("counts the days in the user's time zone", () => {
-    const built = buildWaiting(input, now, "w1", "Asia/Tokyo");
+    const built = buildWaiting(input, now, "w1", "Asia/Tokyo", 72);
     expect(built.ok && built.value.askAgainOn).toBe("2026-07-03");
     expect(built.ok && built.value.askAgainAt).toBe("2026-07-02T23:30:00.000Z");
   });
@@ -88,7 +89,7 @@ describe("waiting", () => {
     const again = postponeWaiting(parked(), later, "UTC", 24);
     expect(again.askAgainAt).toBe("2026-07-06T12:00:00.000Z");
     expect(again.askAgainOn).toBe("2026-07-06");
-    expect(postponeWaiting(parked(), later, "UTC").askAgainAt).toBe("2026-07-08T12:00:00.000Z");
+    expect(postponeWaiting(parked(), later, "UTC").askAgainAt).toBe("2026-07-06T12:00:00.000Z");
   });
 
   it("does not change the item it postpones", () => {
