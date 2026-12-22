@@ -24,7 +24,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByText("Loading…")).toHaveCount(0);
       if (path === "/analytics") {
         // Charts draw after data loads; scan once they are in the page.
-        await expect(page.getByRole("figure")).toHaveCount(2);
+        await expect(page.getByRole("figure")).toHaveCount(3);
         await expect(page.locator(".recharts-surface").first()).toBeVisible();
       }
 

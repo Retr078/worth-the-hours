@@ -3,7 +3,7 @@ import { addDays, browserTimeZone, dayKey, dayPartsOf, firstOfMonth, monthKey, s
 import { minorUnitExponent, type Currency } from "./currency";
 import { formatHours } from "./hours";
 import { bucketGranularity } from "./period";
-import type { Decision, Tag } from "./types";
+import type { Decision, Tag, WaitingItem } from "./types";
 
 /** What a chart plots: money (in the chosen currency) or hours of work. */
 export type Metric = "money" | "hours";
@@ -160,6 +160,49 @@ export function timeChartRows(
       ? { label: b.label, spent: toMajor(b.spentMinor, currency), saved: toMajor(b.savedMinor, currency) }
       : { label: b.label, spent: b.spentHours, saved: b.savedHours },
   );
+}
+
+export interface SavedRow {
+  label: string;
+  /** Everything saved up to and including this bucket. */
+  saved: number;
+}
+
+/** A running total of what was saved, one row per bucket. Does not change the input. */
+export function cumulativeSavedRows(
+  buckets: readonly Bucket[],
+  metric: Metric,
+  currency: Currency,
+): SavedRow[] {
+  return buckets.reduce<{ minor: number; hours: number; rows: SavedRow[] }>(
+    (total, b) => {
+      const minor = total.minor + b.savedMinor;
+      const hours = total.hours + b.savedHours;
+      const saved = metric === "money" ? toMajor(minor, currency) : hours;
+      return { minor, hours, rows: [...total.rows, { label: b.label, saved }] };
+    },
+    { minor: 0, hours: 0, rows: [] },
+  ).rows;
+}
+
+export interface StatusCounts {
+  bought: number;
+  skipped: number;
+  waiting: number;
+}
+
+/** How many items were bought, skipped, or are still waiting, in one currency. */
+export function statusCounts(
+  decisions: readonly Decision[],
+  waiting: readonly WaitingItem[],
+  currency: Currency,
+): StatusCounts {
+  const own = decisions.filter((d) => d.currency === currency);
+  return {
+    bought: own.filter((d) => d.outcome === "buy").length,
+    skipped: own.filter((d) => d.outcome === "skip").length,
+    waiting: waiting.filter((w) => w.currency === currency).length,
+  };
 }
 
 /** One row per tag for one currency, largest spend first. */

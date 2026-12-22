@@ -379,10 +379,30 @@ describe("Wait", () => {
     await fill(user);
     await user.click(screen.getByRole("button", { name: "Wait" }));
 
-    expect(onWait).toHaveBeenCalledWith({ title: "Lamp", priceMinor: 3000, currency: "USD", tagId: "t-fun" });
+    expect(onWait).toHaveBeenCalledWith(
+      { title: "Lamp", priceMinor: 3000, currency: "USD", tagId: "t-fun" },
+      72,
+    );
     expect(onRecord).not.toHaveBeenCalled();
-    expect(screen.getByText(/ask again in 3 days/i, { selector: "[role=status] *" })).toBeInTheDocument();
+    expect(screen.getByText(/ask again in 72 hours/i, { selector: "[role=status] *" })).toBeInTheDocument();
     expect(screen.getByLabelText("What is it?")).toHaveValue("");
+  });
+
+  it("waits for the chosen time", async () => {
+    const onWait = parked();
+    const { user } = setup({ onWait });
+    await fill(user);
+    expect(screen.getByLabelText("Wait for")).toHaveValue("72");
+    await user.selectOptions(screen.getByLabelText("Wait for"), "24 hours");
+    await user.click(screen.getByRole("button", { name: "Wait" }));
+    expect(onWait).toHaveBeenCalledWith(expect.anything(), 24);
+    expect(screen.getByText(/ask again in 24 hours/i, { selector: "[role=status] *" })).toBeInTheDocument();
+  });
+
+  it("offers 24 hours, 72 hours and 7 days", () => {
+    setup();
+    const options = within(screen.getByLabelText("Wait for")).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["24 hours", "72 hours", "7 days"]);
   });
 
   it("refuses an earlier date, since that purchase already happened", async () => {
@@ -453,6 +473,7 @@ describe("DecisionForm context chips", () => {
 
     expect(onWait).toHaveBeenCalledWith(
       expect.objectContaining({ context: { source: "social" } }),
+      72,
     );
   });
 });

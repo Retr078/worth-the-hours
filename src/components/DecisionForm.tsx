@@ -11,7 +11,14 @@ import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney, parseMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
 import type { Context, Decision, Outcome, RateBasis, Settings, Tag, WaitingItem } from "@/lib/types";
-import { WAIT_DAYS, type WaitingInput } from "@/lib/waiting";
+import {
+  DEFAULT_WAIT_HOURS,
+  parseWaitHours,
+  WAIT_CHOICES,
+  waitLabel,
+  type WaitHours,
+  type WaitingInput,
+} from "@/lib/waiting";
 import { ContextPicker } from "./ContextPicker";
 import { GoalImpact } from "./GoalImpact";
 import { LiveMessage } from "./LiveMessage";
@@ -43,7 +50,7 @@ interface Props {
   decisions?: readonly Decision[];
   onRecord: (input: DecisionInput) => Result<Decision>;
   /** Parks the item without deciding. */
-  onWait: (input: WaitingInput) => Result<WaitingItem>;
+  onWait: (input: WaitingInput, hours: WaitHours) => Result<WaitingItem>;
   onAddTag: (name: string) => Result<Tag>;
   /** Remembers the chosen currency for next time. */
   onChangeCurrency: (currency: Currency) => Result<Settings>;
@@ -62,6 +69,7 @@ export function DecisionForm({
   const [priceText, setPriceText] = useState("");
   const [tagId, setTagId] = useState("");
   const [newTag, setNewTag] = useState("");
+  const [waitHours, setWaitHours] = useState<WaitHours>(DEFAULT_WAIT_HOURS);
   /** null until touched, meaning today; "" while cleared or incomplete. */
   const [date, setDate] = useState<string | null>(null);
   const [context, setContext] = useState<Context | undefined>(undefined);
@@ -230,15 +238,18 @@ export function DecisionForm({
       showError("Wait is for things you have not bought yet. Set the date to today.", "date");
       return;
     }
-    const result = onWait({
-      title,
-      priceMinor: price.value,
-      currency,
-      tagId,
-      ...(context ? { context } : {}),
-    });
+    const result = onWait(
+      {
+        title,
+        priceMinor: price.value,
+        currency,
+        tagId,
+        ...(context ? { context } : {}),
+      },
+      waitHours,
+    );
     if (!result.ok) return rejected(result.error, price.value);
-    setConfirmation(`Waiting on “${result.value.title}”. We’ll ask again in ${WAIT_DAYS} days.`);
+    setConfirmation(`Waiting on “${result.value.title}”. We’ll ask again in ${waitLabel(waitHours)}.`);
     setNonce((n) => n + 1);
     reset();
   };
@@ -405,9 +416,26 @@ export function DecisionForm({
           Wait
         </button>
       </div>
+      <div>
+        <label htmlFor="wait-hours" className={labelClass}>
+          Wait for
+        </label>
+        <select
+          id="wait-hours"
+          className={fieldClass}
+          value={waitHours}
+          onChange={(event) => setWaitHours((current) => parseWaitHours(event.target.value) ?? current)}
+        >
+          {WAIT_CHOICES.map((choice) => (
+            <option key={choice.hours} value={choice.hours}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+      </div>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         Buy records what you spend. Skip records what you save. Wait asks
-        again in {WAIT_DAYS} days.
+        again after the time set in “Wait for”.
       </p>
     </form>
   );

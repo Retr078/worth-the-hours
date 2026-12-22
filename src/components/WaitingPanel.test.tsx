@@ -9,6 +9,7 @@ const settings: Settings = {
   activeCurrency: "USD",
   rates: { USD: { hourlyRateMinor: 2000, source: { mode: "hourly" } } },
 };
+const NOW = new Date("2026-06-10T12:00:00.000Z");
 const lamp: WaitingItem = {
   id: "w1",
   title: "Lamp",
@@ -17,8 +18,9 @@ const lamp: WaitingItem = {
   tagId: "t1",
   createdAt: "2026-06-01T12:00:00.000Z",
   askAgainOn: "2026-06-04",
+  askAgainAt: "2026-06-04T12:00:00.000Z",
 };
-const desk: WaitingItem = { ...lamp, id: "w2", title: "Desk", askAgainOn: "2026-06-20" };
+const desk: WaitingItem = { ...lamp, id: "w2", title: "Desk", askAgainOn: "2026-06-12", askAgainAt: "2026-06-12T15:30:00.000Z" };
 
 function setup(items = [lamp, desk], due = [lamp]) {
   const onDecide = vi.fn((): Result<Decision> => ok({} as Decision));
@@ -29,6 +31,8 @@ function setup(items = [lamp, desk], due = [lamp]) {
       items={items}
       due={due}
       settings={settings}
+      now={NOW}
+      timeZone="UTC"
       onDecide={onDecide}
       onPostpone={onPostpone}
       onRemove={onRemove}
@@ -48,16 +52,29 @@ describe("WaitingPanel", () => {
     expect(screen.getByRole("heading", { name: /still thinking/i })).toBeInTheDocument();
     expect(screen.getByText(/\$100\.00, 5h of work\)/)).toBeInTheDocument();
     expect(screen.getByText("Waiting list (1)")).toBeInTheDocument();
-    expect(screen.getByText(/Asking on Jun 20/)).toBeInTheDocument();
+    expect(screen.getByText(/Asking in 2d 3h/)).toBeInTheDocument();
   });
 
   it("buys, skips or waits longer", async () => {
     const { user, onDecide, onPostpone } = setup();
     await user.click(screen.getByRole("button", { name: "Buy it" }));
     await user.click(screen.getByRole("button", { name: "Skip it" }));
-    await user.click(screen.getByRole("button", { name: "Wait 3 more days" }));
+    await user.click(screen.getByRole("button", { name: "Wait again" }));
     expect(onDecide.mock.calls).toEqual([["w1", "buy"], ["w1", "skip"]]);
-    expect(onPostpone).toHaveBeenCalledWith("w1");
+    expect(onPostpone).toHaveBeenCalledWith("w1", 72);
+  });
+
+  it("waits again for the chosen time", async () => {
+    const { user, onPostpone } = setup();
+    await user.selectOptions(screen.getByLabelText("Wait again for"), "7 days");
+    await user.click(screen.getByRole("button", { name: "Wait again" }));
+    expect(onPostpone).toHaveBeenCalledWith("w1", 168);
+  });
+
+  it("says when a waiting item without a timer will be asked about", async () => {
+    const old = { ...desk, askAgainOn: "2026-06-20", askAgainAt: undefined };
+    setup([old], []);
+    expect(screen.getByText(/Asking on Jun 20/)).toBeInTheDocument();
   });
 
   it("removes a listed item only after a second press", async () => {

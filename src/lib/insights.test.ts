@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  cumulativeSavedRows,
   formatMetric,
   highlights,
+  statusCounts,
   summaryFor,
   tagChartRows,
   timeChartRows,
@@ -308,5 +310,68 @@ describe("timeSeries in a chosen time zone", () => {
       "Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026",
       "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026",
     ]);
+  });
+});
+
+describe("cumulativeSavedRows", () => {
+  const range = { start: new Date(2026, 5, 10), end: new Date(2026, 5, 13) };
+  const decisions = [
+    decision({ outcome: "skip", priceMinor: 1000, hoursCost: 0.5, createdAt: day(2026, 5, 10) }),
+    decision({ outcome: "buy", priceMinor: 9999, hoursCost: 5, createdAt: day(2026, 5, 11) }),
+    decision({ outcome: "skip", priceMinor: 2550, hoursCost: 1.25, createdAt: day(2026, 5, 12) }),
+    decision({ outcome: "skip", currency: "EUR", priceMinor: 7000, hoursCost: 3, createdAt: day(2026, 5, 12) }),
+  ];
+
+  it("adds up what was saved so far, one row per bucket, with no gaps", () => {
+    const buckets = timeSeries(decisions, range, "USD");
+    expect(cumulativeSavedRows(buckets, "money", "USD")).toEqual([
+      { label: "Jun 10", saved: 10 },
+      { label: "Jun 11", saved: 10 },
+      { label: "Jun 12", saved: 35.5 },
+    ]);
+  });
+
+  it("counts life-hours reclaimed in hours mode", () => {
+    const buckets = timeSeries(decisions, range, "USD");
+    expect(cumulativeSavedRows(buckets, "hours", "USD").map((r) => r.saved)).toEqual([0.5, 0.5, 1.75]);
+  });
+
+  it("keeps currencies apart", () => {
+    const buckets = timeSeries(decisions, range, "EUR");
+    expect(cumulativeSavedRows(buckets, "money", "EUR").at(-1)?.saved).toBe(70);
+  });
+
+  it("is empty for no buckets", () => {
+    expect(cumulativeSavedRows([], "money", "USD")).toEqual([]);
+  });
+});
+
+describe("statusCounts", () => {
+  const waitingItem = (currency: "USD" | "EUR") => ({
+    id: `w${currency}`,
+    title: "Lamp",
+    priceMinor: 1000,
+    currency,
+    tagId: "food",
+    createdAt: "2026-06-10T00:00:00.000Z",
+    askAgainOn: "2026-06-13",
+  });
+
+  it("counts bought, skipped and waiting for one currency", () => {
+    const decisions = [
+      decision({ outcome: "buy" }),
+      decision({ outcome: "buy" }),
+      decision({ outcome: "skip" }),
+      decision({ outcome: "skip", currency: "EUR" }),
+    ];
+    expect(statusCounts(decisions, [waitingItem("USD"), waitingItem("EUR")], "USD")).toEqual({
+      bought: 2,
+      skipped: 1,
+      waiting: 1,
+    });
+  });
+
+  it("is all zero with no data", () => {
+    expect(statusCounts([], [], "USD")).toEqual({ bought: 0, skipped: 0, waiting: 0 });
   });
 });

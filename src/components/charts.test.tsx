@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { TagChart, TimeChart } from "./charts";
+import { SavedChart, TagChart, TimeChart } from "./charts";
 
 describe("TagChart", () => {
   const rows = [
@@ -47,5 +47,30 @@ describe("TimeChart", () => {
     expect(within(table).getByRole("row", { name: /Jun 10/, hidden: true })).toHaveTextContent(
       "$12.50",
     );
+  });
+});
+
+describe("SavedChart", () => {
+  const rows = [
+    { label: "Jun 9", saved: 10 },
+    { label: "Jun 10", saved: 35.5 },
+  ];
+
+  it("is a labelled figure that describes a running total", () => {
+    render(<SavedChart rows={rows} metric="money" currency="USD" />);
+    const figure = screen.getByRole("figure", { name: /saved so far/i });
+    expect(within(figure).getByRole("img")).toHaveAccessibleName(/line chart.*2 periods.*usd/i);
+  });
+
+  it("offers the same data as a table of money", () => {
+    render(<SavedChart rows={rows} metric="money" currency="USD" />);
+    const table = screen.getByRole("table", { name: /saved so far/i, hidden: true });
+    expect(within(table).getByRole("row", { name: /Jun 10/, hidden: true })).toHaveTextContent("$35.50");
+  });
+
+  it("is titled in life-hours for the hours metric", () => {
+    render(<SavedChart rows={rows} metric="hours" currency="USD" />);
+    expect(screen.getByRole("figure", { name: /life-hours reclaimed/i })).toBeInTheDocument();
+    expect(screen.getByRole("table", { hidden: true })).toHaveTextContent("35h 30m");
   });
 });

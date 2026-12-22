@@ -12,13 +12,15 @@ import {
   tagChartRows,
   timeChartRows,
   timeSeries,
+  cumulativeSavedRows,
+  statusCounts,
   type Metric,
 } from "@/lib/insights";
 import { formatMoney } from "@/lib/money";
 import { monthsWithData, periodRange, yearsWithData, type Period } from "@/lib/period";
-import type { Decision, Tag } from "@/lib/types";
+import type { Decision, Tag, WaitingItem } from "@/lib/types";
 import { regretStats } from "@/lib/regret";
-import { TagChart, TimeChart } from "./charts";
+import { SavedChart, TagChart, TimeChart } from "./charts";
 import { LiveMessage } from "./LiveMessage";
 import { cardClass, fieldClass, labelClass } from "./ui";
 
@@ -40,6 +42,8 @@ const monthValue = (m: { year: number; month: number }) => `${m.year}-${m.month}
 interface Props {
   decisions: Decision[];
   tags: Tag[];
+  /** Items still waiting on a decision. They count as neither spent nor saved. */
+  waiting?: WaitingItem[];
   /** The currency the user last logged in; used until they pick another. */
   defaultCurrency: Currency;
   /** The zone days are counted in. Defaults to this browser's. */
@@ -107,7 +111,7 @@ function Regrets({ decisions, tags }: { decisions: Decision[]; tags: Tag[] }) {
   );
 }
 
-export function AnalyticsPanel({ decisions, tags, defaultCurrency, timeZone, now }: Props) {
+export function AnalyticsPanel({ decisions, tags, waiting = [], defaultCurrency, timeZone, now }: Props) {
   const metricGroup = useId();
   const zone = timeZone ?? browserTimeZone();
   const [clock, setClock] = useState(() => new Date());
@@ -324,10 +328,37 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, timeZone, now
     );
   }
 
+  const status = statusCounts(scoped, waiting, currency);
+  const statusSection = (
+    <section aria-labelledby="status-heading" className="space-y-3">
+        <h2 id="status-heading" className="text-lg font-semibold">
+          Status
+        </h2>
+        <div className="grid grid-cols-3 gap-3">
+          {(
+            [
+              ["Bought", status.bought],
+              ["Skipped", status.skipped],
+              ["Waiting", status.waiting],
+            ] as const
+          ).map(([name, count]) => (
+            <div key={name} className={cardClass}>
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">{name}</p>
+              <p className="text-2xl font-bold">{count}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Bought and skipped follow the period. Waiting is what is still waiting now.
+        </p>
+      </section>
+  );
+
   if (scoped.length === 0) {
     return (
       <div className="space-y-5">
         {filters}
+        {statusSection}
         <div className={`${cardClass} space-y-2`}>
           <p>No {currency} decisions in this period.</p>
           <Link
@@ -343,7 +374,9 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, timeZone, now
 
   const summary = summaryFor(scoped, currency);
   const facts = highlights(scoped, tags, currency);
-  const timeRows = timeChartRows(timeSeries(scoped, range.value, currency, zone), metric, currency);
+  const buckets = timeSeries(scoped, range.value, currency, zone);
+  const timeRows = timeChartRows(buckets, metric, currency);
+  const savedRows = cumulativeSavedRows(buckets, metric, currency);
   const tagRows = tagChartRows(scoped, tags, metric, currency);
 
   return (
@@ -369,6 +402,8 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, timeZone, now
           </StatCard>
         </div>
       </section>
+
+      {statusSection}
 
       <section aria-labelledby="highlights-heading" className="space-y-3">
         <h2 id="highlights-heading" className="text-lg font-semibold">
@@ -450,6 +485,9 @@ export function AnalyticsPanel({ decisions, tags, defaultCurrency, timeZone, now
         </div>
         <div className={cardClass}>
           <TimeChart rows={timeRows} metric={metric} currency={currency} />
+        </div>
+        <div className={cardClass}>
+          <SavedChart rows={savedRows} metric={metric} currency={currency} />
         </div>
       </section>
     </div>

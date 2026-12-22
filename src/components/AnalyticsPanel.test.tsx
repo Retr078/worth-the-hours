@@ -350,3 +350,67 @@ describe("regrets", () => {
     expect(screen.getByRole("region", { name: "Regrets" })).toHaveTextContent("No answers yet");
   });
 });
+
+describe("AnalyticsPanel savings and status", () => {
+  it("shows a running total of what was saved", () => {
+    setup();
+    expect(screen.getByRole("figure", { name: /money saved so far/i })).toBeInTheDocument();
+  });
+
+  it("counts bought, skipped and waiting for the chosen currency", () => {
+    setup({
+      waiting: [
+        {
+          id: "w1",
+          title: "Lamp",
+          priceMinor: 1000,
+          currency: "USD",
+          tagId: "food",
+          createdAt: new Date(2026, 5, 14, 12).toISOString(),
+          askAgainOn: "2026-06-17",
+        },
+        {
+          id: "w2",
+          title: "Desk",
+          priceMinor: 1000,
+          currency: "EUR",
+          tagId: "food",
+          createdAt: new Date(2026, 5, 14, 12).toISOString(),
+          askAgainOn: "2026-06-17",
+        },
+      ],
+    });
+    const status = screen.getByRole("region", { name: /status/i });
+    expect(within(status).getByText("Bought").parentElement).toHaveTextContent("2");
+    expect(within(status).getByText("Skipped").parentElement).toHaveTextContent("1");
+    expect(within(status).getByText("Waiting").parentElement).toHaveTextContent("1");
+  });
+
+  it("shows no waiting items when none are passed", () => {
+    setup();
+    const status = screen.getByRole("region", { name: /status/i });
+    expect(within(status).getByText("Waiting").parentElement).toHaveTextContent("0");
+  });
+});
+
+describe("AnalyticsPanel status with nothing in the period", () => {
+  it("still shows what is waiting", () => {
+    setup({
+      decisions: [],
+      waiting: [
+        {
+          id: "w1",
+          title: "Lamp",
+          priceMinor: 1000,
+          currency: "USD",
+          tagId: "food",
+          createdAt: new Date(2026, 5, 14, 12).toISOString(),
+          askAgainOn: "2026-06-17",
+        },
+      ],
+    });
+    expect(screen.getByText(/No USD decisions in this period/)).toBeInTheDocument();
+    const status = screen.getByRole("region", { name: /status/i });
+    expect(within(status).getByText("Waiting").parentElement).toHaveTextContent("1");
+  });
+});

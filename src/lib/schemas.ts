@@ -70,8 +70,10 @@ export const decisionSchema = decisionInputSchema.extend({
 export const waitingSchema = decisionInputSchema.omit({ outcome: true }).extend({
   id: z.string().min(1),
   createdAt: z.iso.datetime(),
-  /** "YYYY-MM-DD" in the user's time zone. */
+  /** "YYYY-MM-DD" in the user's time zone: the day `askAgainAt` falls on. */
   askAgainOn: z.iso.date(),
+  /** The exact moment to ask again. Missing on items saved before timers existed. */
+  askAgainAt: z.iso.datetime().optional(),
 });
 
 export const tagSchema = z.object({

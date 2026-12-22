@@ -6,13 +6,15 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import type { Currency } from "@/lib/currency";
-import { formatMetric, type Metric, type TagRow, type TimeRow } from "@/lib/insights";
+import { formatMetric, type Metric, type SavedRow, type TagRow, type TimeRow } from "@/lib/insights";
 import { useChartTheme, usePrefersReducedMotion, type ChartTheme } from "./chart-theme";
 
 interface BaseProps {
@@ -232,6 +234,93 @@ export function TimeChart({ rows, metric, currency }: BaseProps & { rows: TimeRo
         metric={metric}
         currency={currency}
       />
+    </figure>
+  );
+}
+
+/** A running total of what was saved, as a line. */
+export function SavedChart({ rows, metric, currency }: BaseProps & { rows: SavedRow[] }) {
+  const theme = useChartTheme();
+  const animate = !usePrefersReducedMotion();
+  const titleId = useId();
+  const parts = sharedChartParts(theme, { metric, currency });
+  const title = metric === "money" ? "Money saved so far" : "Life-hours reclaimed so far";
+
+  return (
+    <figure aria-labelledby={titleId} className="space-y-3">
+      <figcaption id={titleId} className="text-lg font-semibold">
+        {title}
+      </figcaption>
+      <div
+        role="img"
+        aria-label={`Line chart of ${metricName(metric)} saved so far over ${rows.length} ${
+          rows.length === 1 ? "period" : "periods"
+        }, in ${currency}. The same data is in the table below.`}
+        style={{ height: 300 }}
+      >
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height: 300 }}>
+          <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 4, left: 0 }} accessibilityLayer={false}>
+            <CartesianGrid vertical={false} stroke={theme.grid} />
+            <XAxis
+              dataKey="label"
+              tick={parts.tick}
+              stroke={theme.grid}
+              tickLine={false}
+              interval="preserveStartEnd"
+              minTickGap={16}
+            />
+            <YAxis
+              width={56}
+              tick={parts.tick}
+              stroke={theme.grid}
+              tickLine={false}
+              tickFormatter={(v) => formatTick(Number(v), { metric, currency })}
+            />
+            {parts.tooltip}
+            <Line
+              isAnimationActive={animate}
+              type="monotone"
+              dataKey="saved"
+              name="Saved so far"
+              stroke={theme.saved}
+              strokeWidth={2}
+              dot={rows.length < 15}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium text-emerald-700 dark:text-emerald-400">
+          View as table
+        </summary>
+        <div className="mt-2 max-h-72 overflow-auto">
+          <table className="w-full text-left">
+            <caption className="sr-only">{title}</caption>
+            <thead>
+              <tr className="border-b border-zinc-200 dark:border-zinc-700">
+                <th scope="col" className="py-1 pr-4 font-medium">
+                  Date
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  Saved so far
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.label} className="border-b border-zinc-100 dark:border-zinc-800">
+                  <th scope="row" className="py-1 pr-4 font-normal">
+                    {row.label}
+                  </th>
+                  <td className="py-1 text-right tabular-nums">
+                    {formatMetric(row.saved, metric, currency)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </figure>
   );
 }

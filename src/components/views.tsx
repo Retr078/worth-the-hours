@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { useAppData } from "./AppDataProvider";
 import { BackupPanel } from "./BackupPanel";
@@ -57,8 +57,19 @@ function Prompts() {
     postponeWaiting,
     removeWaiting,
   } = useAppData();
-  // Fixed when the page opens: prompts are counted in whole days, so it need not tick.
-  const [now] = useState(() => new Date());
+  // Moves on while the page is open, so a timer that ends is noticed without a reload.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const id = window.setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    };
+  }, []);
   const timeZone = timeZoneFor(settings);
   const delayFor = useMemo(() => delayLookup(settings, decisions), [settings, decisions]);
   const parkedDue = useMemo(() => dueWaiting(waiting, now, timeZone), [waiting, now, timeZone]);
@@ -76,6 +87,8 @@ function Prompts() {
         items={waiting}
         due={parkedDue}
         settings={settings}
+        now={now}
+        timeZone={timeZone}
         onDecide={decideWaiting}
         onPostpone={postponeWaiting}
         onRemove={removeWaiting}
@@ -181,12 +194,13 @@ export function HistoryView() {
 }
 
 export function AnalyticsView() {
-  const { decisions, tags, settings } = useAppData();
+  const { decisions, tags, settings, waiting } = useAppData();
   return (
     <Page title="Analytics">
       <AnalyticsPanel
         decisions={decisions}
         tags={tags}
+        waiting={waiting}
         defaultCurrency={settings?.activeCurrency ?? "USD"}
         timeZone={timeZoneFor(settings)}
       />

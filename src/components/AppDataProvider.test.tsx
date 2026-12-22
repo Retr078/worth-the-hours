@@ -451,6 +451,20 @@ describe("waiting and snoozing", () => {
     expect(result.current.waiting).toEqual([]);
   });
 
+  it("parks and postpones for the chosen number of hours", async () => {
+    const result = await ready(memoryStore());
+    const tagId = result.current.tags[0].id;
+    const before = Date.now();
+    act(() => void result.current.parkItem({ title: "Lamp", priceMinor: 3000, currency: "USD", tagId }, 24));
+    const first = result.current.waiting[0];
+    const hoursAway = (at: string) => (new Date(at).getTime() - before) / 3_600_000;
+    expect(hoursAway(first.askAgainAt!)).toBeGreaterThanOrEqual(24);
+    expect(hoursAway(first.askAgainAt!)).toBeLessThan(24.1);
+    act(() => void result.current.postponeWaiting(first.id, 168));
+    expect(hoursAway(result.current.waiting[0].askAgainAt!)).toBeGreaterThanOrEqual(168);
+    expect(hoursAway(result.current.waiting[0].askAgainAt!)).toBeLessThan(168.1);
+  });
+
   it("refuses a bad item, a missing tag and an item that has gone", async () => {
     const result = await ready(memoryStore());
     const item = { title: "Lamp", priceMinor: 3000, currency: "USD" as const };

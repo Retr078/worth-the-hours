@@ -11,7 +11,7 @@ import {
 } from "react";
 import { buildDecision, rebuildDecision, type DecisionInput } from "@/lib/decision";
 import { applyFollowUp, snoozeFollowUp, type FollowUpChoice } from "@/lib/followup";
-import { buildWaiting, postponeWaiting, type WaitingInput } from "@/lib/waiting";
+import { buildWaiting, postponeWaiting, type WaitHours, type WaitingInput } from "@/lib/waiting";
 import {
   createLocalStorageRepository,
   STORAGE_KEYS,
@@ -74,10 +74,10 @@ export interface AppActions {
   snoozeFollowUp(id: string): Result<Decision>;
   deleteDecision(id: string): Result<void>;
   /** "Wait": parks an item without counting it as spent or saved. */
-  parkItem(input: WaitingInput): Result<WaitingItem>;
+  parkItem(input: WaitingInput, hours?: WaitHours): Result<WaitingItem>;
   /** Buys or skips a parked item, dated now at the current rate. */
   decideWaiting(id: string, outcome: Outcome): Result<Decision>;
-  postponeWaiting(id: string): Result<WaitingItem>;
+  postponeWaiting(id: string, hours?: WaitHours): Result<WaitingItem>;
   removeWaiting(id: string): Result<void>;
   /** Adds a monthly bill, or replaces the one with the same id. */
   saveBill(bill: Bill): Result<Settings>;
@@ -336,13 +336,13 @@ export function AppDataProvider({
         return saved;
       },
 
-      parkItem(input) {
+      parkItem(input, hours) {
         const repo = repoRef.current;
         if (!repo) return fail(NOT_READY);
         const tag = checkTag(repo, input.tagId);
         if (!tag.ok) return tag;
         const zone = timeZoneFor(currentSettings(repo));
-        const built = buildWaiting(input, new Date(), newId(), zone);
+        const built = buildWaiting(input, new Date(), newId(), zone, hours);
         if (!built.ok) return built;
         const saved = repo.saveWaiting(built.value);
         if (saved.ok) setData(load(repo));
@@ -379,13 +379,13 @@ export function AppDataProvider({
         return saved;
       },
 
-      postponeWaiting(id) {
+      postponeWaiting(id, hours) {
         const repo = repoRef.current;
         if (!repo) return fail(NOT_READY);
         const item = findWaiting(repo, id);
         if (!item.ok) return item;
         const zone = timeZoneFor(currentSettings(repo));
-        const saved = repo.saveWaiting(postponeWaiting(item.value, new Date(), zone));
+        const saved = repo.saveWaiting(postponeWaiting(item.value, new Date(), zone, hours));
         if (saved.ok) setData(load(repo));
         return saved;
       },

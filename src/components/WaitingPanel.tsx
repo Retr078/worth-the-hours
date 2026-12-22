@@ -2,35 +2,34 @@
 
 import { useRef, useState } from "react";
 import { effectiveRate, hoursUnit, rateBasis } from "@/lib/bills";
-import { parseDayKey } from "@/lib/calendar";
 import { formatHours, hoursCost } from "@/lib/hours";
 import { formatMoney } from "@/lib/money";
 import type { Result } from "@/lib/result";
 import type { Decision, Outcome, Settings, WaitingItem } from "@/lib/types";
-import { WAIT_DAYS } from "@/lib/waiting";
+import {
+  DEFAULT_WAIT_HOURS,
+  parseWaitHours,
+  timeLeftLabel,
+  WAIT_CHOICES,
+  waitLabel,
+  type WaitHours,
+} from "@/lib/waiting";
 import { LiveMessage } from "./LiveMessage";
-import { cardClass, primaryButton, secondaryButton, successButton } from "./ui";
+import { cardClass, fieldClass, labelClass, primaryButton, secondaryButton, successButton } from "./ui";
 
 interface Props {
   items: WaitingItem[];
   /** The items to ask about today, longest waiting first. */
   due: WaitingItem[];
   settings: Settings | null;
+  /** The moment to count the time left from. */
+  now: Date;
+  timeZone: string;
   onDecide: (id: string, outcome: Outcome) => Result<Decision>;
-  onPostpone: (id: string) => Result<WaitingItem>;
+  onPostpone: (id: string, hours: WaitHours) => Result<WaitingItem>;
   onRemove: (id: string) => Result<void>;
   /** What buying the item would do to the savings goal, if that can be said. */
   delayNote?: (item: WaitingItem) => string | null;
-}
-
-function dayLabel(key: string): string {
-  const day = parseDayKey(key);
-  if (!day) return key;
-  return new Date(Date.UTC(day.year, day.month, day.day)).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
 }
 
 /** Price, and the hours it would take at today's rate. */
@@ -46,13 +45,14 @@ function cost(item: WaitingItem, settings: Settings | null): string {
 }
 
 /** Asks about one parked item at a time, and lists the rest. */
-export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRemove, delayNote }: Props) {
+export function WaitingPanel({ items, due, settings, now, timeZone, onDecide, onPostpone, onRemove, delayNote }: Props) {
   const regionRef = useRef<HTMLDivElement>(null);
   /** The id is bumped so an identical error is announced again. */
   const [error, setError] = useState({ id: 0, text: "" });
   const [announcement, setAnnouncement] = useState({ id: 0, text: "" });
   /** The listed item whose removal is waiting to be confirmed. */
   const [removing, setRemoving] = useState<string | null>(null);
+  const [again, setAgain] = useState<WaitHours>(DEFAULT_WAIT_HOURS);
 
   const current = due[0];
   const currentNote = current ? delayNote?.(current) : null;
@@ -68,6 +68,8 @@ export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRem
     }
     setError((previous) => ({ ...previous, text: "" }));
     setRemoving(null);
+    // Each item starts again from the usual wait.
+    setAgain(DEFAULT_WAIT_HOURS);
     announce(text);
     // The button that held focus may be about to go.
     regionRef.current?.focus();
@@ -96,6 +98,23 @@ export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRem
           <p>{`You waited on “${current.title}” (${cost(current, settings)}). Buy it or skip it?`}</p>
           {currentNote && <p className="text-sm">{currentNote}</p>}
           {/* A double-click must not also answer the item that takes this one's place. */}
+          <div>
+            <label htmlFor="wait-again-hours" className={labelClass}>
+              Wait again for
+            </label>
+            <select
+              id="wait-again-hours"
+              className={fieldClass}
+              value={again}
+              onChange={(event) => setAgain((current) => parseWaitHours(event.target.value) ?? current)}
+            >
+              {WAIT_CHOICES.map((choice) => (
+                <option key={choice.hours} value={choice.hours}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <div
             className="grid gap-3 sm:grid-cols-3"
             onClickCapture={(event) => {
@@ -113,12 +132,12 @@ export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRem
               className={secondaryButton}
               onClick={() =>
                 finish(
-                  onPostpone(current.id),
-                  `We’ll ask about “${current.title}” again in ${WAIT_DAYS} days.`,
+                  onPostpone(current.id, again),
+                  `We’ll ask about “${current.title}” again in ${waitLabel(again)}.`,
                 )
               }
             >
-              Wait {WAIT_DAYS} more days
+              Wait again
             </button>
           </div>
         </section>
@@ -136,7 +155,7 @@ export function WaitingPanel({ items, due, settings, onDecide, onPostpone, onRem
                     <span className="font-medium">{item.title}</span>
                     <span className="block text-sm text-zinc-600 dark:text-zinc-400">
                       {cost(item, settings)}.{" "}
-                      {due.includes(item) ? "Due now" : `Asking on ${dayLabel(item.askAgainOn)}`}.
+                      {due.includes(item) ? "Due now" : `Asking ${timeLeftLabel(item, now, timeZone)}`}.
                     </span>
                     {note && <span className="block text-sm">{note}</span>}
                   </p>

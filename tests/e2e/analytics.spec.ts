@@ -86,3 +86,18 @@ test("shows an empty state with a way forward when a currency has nothing in the
   await expect(page.getByRole("link", { name: "Log a decision" })).toHaveAttribute("href", "/");
   await expect(spent(page)).toHaveCount(0);
 });
+
+test("shows a running total of savings and the bought, skipped and waiting counts", async ({ page }) => {
+  const status = page.getByRole("region", { name: "Status" });
+  await expect(status.getByText("Bought", { exact: true }).locator("..")).toContainText("1");
+  await expect(status.getByText("Skipped", { exact: true }).locator("..")).toContainText("1");
+  await expect(status.getByText("Waiting", { exact: true }).locator("..")).toContainText("0");
+
+  const money = page.getByRole("figure", { name: "Money saved so far" });
+  await expect(money).toBeVisible();
+  await money.getByText("View as table").click();
+  await expect(money.getByRole("table").getByRole("row").last()).toContainText("$100.00");
+
+  await page.getByLabel("Hours", { exact: true }).check();
+  await expect(page.getByRole("figure", { name: "Life-hours reclaimed so far" })).toBeVisible();
+});
