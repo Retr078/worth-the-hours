@@ -13,9 +13,8 @@ import { DecisionForm } from "./DecisionForm";
 import { FollowUpCard } from "./FollowUpCard";
 import { dueFollowUps } from "@/lib/followup";
 import { dueWaiting } from "@/lib/waiting";
-import { weekSummary } from "@/lib/regret";
-import { formatHours } from "@/lib/hours";
-import { formatMoney } from "@/lib/money";
+import { filterByRange, lastDaysRange } from "@/lib/analytics";
+import { highlights, summaryFor } from "@/lib/insights";
 import type { Settings } from "@/lib/types";
 import { WaitingPanel } from "./WaitingPanel";
 import { timeZoneFor } from "@/lib/settings";
@@ -26,6 +25,7 @@ import { FIRST_GOAL_ID } from "@/lib/schemas";
 import { HistoryList } from "./HistoryList";
 import { RecoveryPanel } from "./RecoveryPanel";
 import { SettingsForm } from "./SettingsForm";
+import { SkipRateCard, SpentSavedCards, TopTagCard } from "./StatCards";
 import { SubscriptionDrain } from "./SubscriptionDrain";
 import { ThemePicker } from "./ThemePicker";
 import { TagsPanel } from "./TagsPanel";
@@ -105,18 +105,32 @@ function Prompts() {
   );
 }
 
-/** Reads the clock, so like Prompts it only renders once data has loaded. */
+/** The basics at a glance. Reads the clock, so like Prompts it only renders once data has loaded. */
 function ThisWeek() {
-  const { settings, decisions } = useAppData();
+  const { settings, decisions, tags } = useAppData();
   const currency = settings?.activeCurrency ?? "USD";
   // Read on every render, so a purchase logged after midnight still counts.
-  const week = weekSummary(decisions, currency, new Date(), timeZoneFor(settings));
-  if (week.buyCount + week.skipCount === 0) return null;
+  const week = filterByRange(decisions, lastDaysRange(new Date(), 7, timeZoneFor(settings)));
+  const facts = highlights(week, tags, currency);
   return (
-    <p className="font-medium">
-      {`Last 7 days: saved ${formatHours(week.savedHours)} (${formatMoney(week.savedMinor, currency)}), ` +
-        `spent ${formatHours(week.spentHours)} (${formatMoney(week.spentMinor, currency)}).`}
-    </p>
+    <section aria-labelledby="week-heading" className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="week-heading" className="text-lg font-semibold">
+          Last 7 days
+        </h2>
+        <Link
+          href="/analytics"
+          className="py-1 text-sm font-semibold text-emerald-700 underline dark:text-emerald-400"
+        >
+          See all analytics
+        </Link>
+      </div>
+      <SpentSavedCards summary={summaryFor(week, currency)} currency={currency} />
+      <div className="grid gap-3 empty:hidden sm:grid-cols-2">
+        <TopTagCard tag={facts.topTag} currency={currency} />
+        <SkipRateCard share={facts.skipShare} />
+      </div>
+    </section>
   );
 }
 
@@ -147,10 +161,6 @@ export function DecideView() {
       {settings?.profile && (
         <p className="text-zinc-600 dark:text-zinc-400">Hi, {settings.profile.name}.</p>
       )}
-      <ThisWeek />
-      <Prompts />
-      <GoalProgress settings={settings} decisions={decisions} />
-      {settings && <SetupPrompt settings={settings} />}
       <DecisionForm
         settings={settings}
         tags={tags}
@@ -160,6 +170,10 @@ export function DecideView() {
         onAddTag={addTag}
         onChangeCurrency={setActiveCurrency}
       />
+      <Prompts />
+      <ThisWeek />
+      <GoalProgress settings={settings} decisions={decisions} />
+      {settings && <SetupPrompt settings={settings} />}
     </Page>
   );
 }

@@ -1,13 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { seed, SETTINGS, TAGS, utcDay } from "./support/seed";
+import { fillPurchase } from "./support/purchase";
 
 test("logs yesterday's purchase, then renames and deletes its tag", async ({ page }) => {
   await seed(page, { settings: SETTINGS, tags: TAGS });
   await page.goto("/");
-  await page.getByLabel("What is it?").fill("Dinner");
-  await page.getByLabel("Price (USD)").fill("40");
-  await page.getByLabel("Tag", { exact: true }).selectOption("t-food");
-  await page.getByLabel("Date").fill(utcDay(1));
+  await fillPurchase(page, { title: "Dinner", price: "40", tag: "Food", date: utcDay(1) });
   await page.getByRole("button", { name: "Buy" }).click();
 
   await page.goto("/history");

@@ -57,36 +57,67 @@ test.describe("keyboard", () => {
     await expect(page.locator("#main-content")).toBeFocused();
   });
 
-  test("every control on the Decide page can be reached with Tab", async ({ page }) => {
+  test("a purchase can be logged with the keyboard alone", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByLabel("What is it?")).toBeVisible();
+    await page.getByRole("button", { name: "Add a new purchase" }).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Lamp");
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel(/^Price/)).toBeFocused();
+    await page.keyboard.type("30");
+    await page.keyboard.press("Enter");
 
-    const reached = new Set<string>();
-    for (let i = 0; i < 30; i += 1) {
-      await page.keyboard.press("Tab");
-      const name = await page.evaluate(() => {
-        const el = document.activeElement as HTMLElement | null;
-        return el?.getAttribute("aria-label") || el?.id || el?.textContent?.trim() || "";
-      });
-      reached.add(name);
-    }
+    const tabTo = async (name: string) => {
+      for (let i = 0; i < 25; i += 1) {
+        const focused = await page.evaluate(() => document.activeElement?.textContent?.trim());
+        if (focused === name) return page.keyboard.press("Enter");
+        await page.keyboard.press("Tab");
+      }
+      throw new Error(`Tab never reached "${name}"`);
+    };
+    for (const name of ["Entertainment", "Yes, today", "Continue", "Buy"]) await tabTo(name);
 
-    for (const expected of ["currency", "title", "price", "tag", "new-tag", "Add tag", "Buy", "Skip"]) {
-      expect(reached, `Tab never reached "${expected}"`).toContain(expected);
-    }
+    await expect(page.getByRole("status").filter({ hasText: "Bought “Lamp”" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Closing the pop-up gives focus back to the card that opened it.
+    await expect(page.getByRole("button", { name: "Add a new purchase" })).toBeFocused();
   });
 });
 
 for (const scheme of ["light", "dark"] as const) {
-  test(`the open context chips have no WCAG A/AA violations in ${scheme} mode`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
+  test(`no question in the pop-up has WCAG A/AA violations in ${scheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.goto("/");
-    await page.getByText("Add context (optional)").click();
+    const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const scan = async (question: string) => {
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("heading", { name: question })).toBeVisible();
+      // Scan the settled card, not one still fading in.
+      await dialog.evaluate((el) =>
+        Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))),
+      );
+      const results = await new AxeBuilder({ page }).include("dialog").withTags(WCAG_TAGS).analyze();
+      expect(results.violations.map((v) => `${question}: ${v.id}`)).toEqual([]);
+    };
+
+    await page.getByRole("button", { name: "Add a new purchase" }).click();
+    await scan("What is it?");
+    await page.getByLabel("What is it?").fill("Lamp");
+    await press("Continue");
+    await page.getByLabel(/^Price/).fill("30");
+    await scan("How much does it cost?");
+    await press("Continue");
+    // The error state too.
+    await press("Continue");
+    await scan("What kind of purchase is it?");
+    await press("Entertainment");
+    await press("No, earlier");
+    await scan("Is this from today?");
+    await press("Yes, today");
     // One picked chip, so both states are scanned.
-    await page.getByRole("button", { name: "Bored" }).click();
-
-    const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-
-    expect(results.violations.map((v) => v.id)).toEqual([]);
+    await press("Bored");
+    await scan("What was going on?");
+    await press("Continue");
+    await scan("Is it worth it?");
   });
 }

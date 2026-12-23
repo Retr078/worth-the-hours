@@ -12,7 +12,7 @@ test("shows this week on Decide and regret in Analytics", async ({ page }) => {
     ],
   });
   await page.goto("/");
-  await expect(page.getByText(/^Last 7 days:/)).toContainText("saved 6h ($120.00)");
+  await expect(page.getByRole("region", { name: "Last 7 days" }).getByRole("group", { name: "Saved" })).toContainText("$120.00");
   await page.getByRole("button", { name: "I regret it" }).click();
 
   await page.goto("/analytics");

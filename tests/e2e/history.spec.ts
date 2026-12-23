@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { sampleDecisions, seed, SETTINGS, TAGS } from "./support/seed";
+import { fillPurchase } from "./support/purchase";
 
 test.beforeEach(async ({ page }) => {
   await seed(page, { settings: SETTINGS, tags: TAGS, decisions: sampleDecisions() });
@@ -89,17 +90,13 @@ test("a second tab keeps changes made in the first when it records a decision", 
   await page.goto("/");
   const other = await context.newPage();
   await other.goto("/");
-  await expect(other.getByLabel("What is it?")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Add a new purchase" })).toBeVisible();
 
-  await page.getByLabel("What is it?").fill("From tab one");
-  await page.getByLabel(/^Price/).fill("10");
-  await page.getByLabel("Tag", { exact: true }).selectOption({ label: "Food" });
+  await fillPurchase(page, { title: "From tab one", price: "10", tag: "Food" });
   await page.getByRole("button", { name: "Buy" }).click();
   await expect(page.getByRole("status").filter({ hasText: /Bought/ })).toBeVisible();
 
-  await other.getByLabel("What is it?").fill("From tab two");
-  await other.getByLabel(/^Price/).fill("20");
-  await other.getByLabel("Tag", { exact: true }).selectOption({ label: "Food" });
+  await fillPurchase(other, { title: "From tab two", price: "20", tag: "Food" });
   await other.getByRole("button", { name: "Buy" }).click();
   await expect(other.getByRole("status").filter({ hasText: /Bought/ })).toBeVisible();
 

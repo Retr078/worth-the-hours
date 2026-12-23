@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { seed, SETTINGS, TAGS } from "./support/seed";
+import { openAtPrice } from "./support/purchase";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
@@ -18,6 +19,7 @@ test("pay details give a true net rate that can measure purchases", async ({ pag
 
   await page.getByRole("radio", { name: /True net/ }).check();
   await page.goto("/");
+  await openAtPrice(page);
   await page.getByLabel(/^Price/).fill("100");
   await expect(page.getByText("at $20.00/hour true net")).toBeVisible();
 });

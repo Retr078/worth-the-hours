@@ -15,7 +15,7 @@ import {
   type WaitHours,
 } from "@/lib/waiting";
 import { LiveMessage } from "./LiveMessage";
-import { cardClass, fieldClass, labelClass, primaryButton, secondaryButton, successButton } from "./ui";
+import { cardClass, fieldClass, labelClass, buyButton, waitButton, secondaryButton, successButton } from "./ui";
 
 interface Props {
   items: WaitingItem[];
@@ -121,7 +121,7 @@ export function WaitingPanel({ items, due, settings, now, timeZone, onDecide, on
               if (event.detail > 1) event.stopPropagation();
             }}
           >
-            <button type="button" className={primaryButton} onClick={() => decide(current, "buy")}>
+            <button type="button" className={buyButton} onClick={() => decide(current, "buy")}>
               Buy it
             </button>
             <button type="button" className={successButton} onClick={() => decide(current, "skip")}>
@@ -129,7 +129,7 @@ export function WaitingPanel({ items, due, settings, now, timeZone, onDecide, on
             </button>
             <button
               type="button"
-              className={secondaryButton}
+              className={waitButton}
               onClick={() =>
                 finish(
                   onPostpone(current.id, again),
@@ -162,7 +162,7 @@ export function WaitingPanel({ items, due, settings, now, timeZone, onDecide, on
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      className={secondaryButton}
+                      className={buyButton}
                       aria-label={`Buy ${item.title}`}
                       onClick={() => decide(item, "buy")}
                     >
@@ -170,7 +170,7 @@ export function WaitingPanel({ items, due, settings, now, timeZone, onDecide, on
                     </button>
                     <button
                       type="button"
-                      className={secondaryButton}
+                      className={successButton}
                       aria-label={`Skip ${item.title}`}
                       onClick={() => decide(item, "skip")}
                     >

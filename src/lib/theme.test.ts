@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyTheme, readTheme, saveTheme, THEME_KEY, THEME_SCRIPT } from "./theme";
 
 const root = document.documentElement;
@@ -36,5 +36,15 @@ describe("theme", () => {
     localStorage.setItem(THEME_KEY, "dark");
     new Function(THEME_SCRIPT)();
     expect(root.classList.contains("dark")).toBe(true);
+  });
+
+  it("keeps the choice for this visit when it cannot be stored", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    expect(saveTheme("dark").ok).toBe(false);
+    expect(readTheme()).toBe("dark");
+    setItem.mockRestore();
+    expect(saveTheme("system").ok).toBe(true);
   });
 });

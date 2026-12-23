@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { seed, SETTINGS, TAGS } from "./support/seed";
+import { fillPurchase, openAtPrice } from "./support/purchase";
 
 test("a new user completes setup, decides on two purchases and finds them in history and analytics", async ({
   page,
@@ -18,19 +19,15 @@ test("a new user completes setup, decides on two purchases and finds them in his
 
   // Skip headphones: the preview shows the hours before anything is saved.
   const nav = page.getByRole("navigation", { name: "Main" });
-  await page.getByLabel("What is it?").fill("Headphones");
-  await page.getByLabel(/^Price/).fill("100");
+  await fillPurchase(page, { title: "Headphones", price: "100", tag: "Entertainment" });
   await expect(page.getByText("5h of work")).toBeVisible();
-  await page.getByLabel("Tag", { exact: true }).selectOption({ label: "Entertainment" });
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: /Skipped .Headphones.\. You saved \$100\.00/ }),
   ).toBeVisible();
 
   // Buy lunch.
-  await page.getByLabel("What is it?").fill("Lunch");
-  await page.getByLabel(/^Price/).fill("20");
-  await page.getByLabel("Tag", { exact: true }).selectOption({ label: "Eating out" });
+  await fillPurchase(page, { title: "Lunch", price: "20", tag: "Eating out" });
   await page.getByRole("button", { name: "Buy" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: /Bought .Lunch.\. You spent \$20\.00/ }),
@@ -54,9 +51,9 @@ test("a new user completes setup, decides on two purchases and finds them in his
 test("rejects a price that is not a number and points at the price field", async ({ page }) => {
   await seed(page, { settings: SETTINGS, tags: TAGS });
   await page.goto("/");
-  await page.getByLabel("What is it?").fill("Lunch");
+  await openAtPrice(page);
   await page.getByLabel(/^Price/).fill("abc");
-  await page.getByRole("button", { name: "Buy" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
 
   await expect(page.getByRole("alert").filter({ hasText: /valid amount/i })).toBeVisible();
   await expect(page.getByLabel(/^Price/)).toHaveAttribute("aria-invalid", "true");
@@ -65,11 +62,7 @@ test("rejects a price that is not a number and points at the price field", async
 test("context chips are saved with the real logging time", async ({ page }) => {
   await seed(page, { settings: SETTINGS, tags: TAGS });
   await page.goto("/");
-  await page.getByLabel("What is it?").fill("Lamp");
-  await page.getByLabel(/^Price/).fill("30");
-  await page.getByLabel("Tag", { exact: true }).selectOption("t-fun");
-  await page.getByText("Add context (optional)").click();
-  await page.getByRole("button", { name: "Bored" }).click();
+  await fillPurchase(page, { title: "Lamp", price: "30", tag: "Entertainment", mood: "Bored" });
   await page.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Skipped" })).toBeVisible();
 

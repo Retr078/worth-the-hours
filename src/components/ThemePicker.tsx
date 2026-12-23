@@ -1,20 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { readTheme, saveTheme, THEMES, type Theme } from "@/lib/theme";
+import { useState, useSyncExternalStore } from "react";
+import { readTheme, saveTheme, subscribeTheme, THEMES, type Theme } from "@/lib/theme";
 import { LiveMessage } from "./LiveMessage";
 import { cardClass } from "./ui";
 
 const LABELS: Record<Theme, string> = { system: "System", light: "Light", dark: "Dark" };
 
-/** Only rendered once data has loaded in the browser, so storage can be read at once. */
 export function ThemePicker() {
-  const [theme, setTheme] = useState<Theme>(readTheme);
+  const theme = useSyncExternalStore<Theme>(subscribeTheme, readTheme, () => "system");
   const [error, setError] = useState<string | null>(null);
 
   const choose = (next: Theme) => {
     const saved = saveTheme(next);
-    setTheme(next);
     setError(saved.ok ? null : saved.error);
   };
 
@@ -30,7 +28,7 @@ export function ThemePicker() {
             <input
               type="radio"
               name="theme"
-              className="accent-cobalt-600"
+              className="accent-cobalt-600 dark:accent-cobalt-300"
               checked={theme === option}
               onChange={() => choose(option)}
             />

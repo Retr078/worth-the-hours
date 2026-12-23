@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { sampleDecisions, seed, SETTINGS, TAGS } from "./support/seed";
+import { openAtPrice } from "./support/purchase";
 
 test("bills lower the rate and earlier decisions can be recalculated", async ({ page }) => {
   // Seeded like data saved before bills existed.
@@ -16,6 +17,7 @@ test("bills lower the rate and earlier decisions can be recalculated", async ({ 
   await expect(page.getByText("Earlier decisions recalculated.")).toBeVisible();
 
   await page.goto("/");
+  await openAtPrice(page);
   await page.getByLabel("Price (USD)").fill("50");
   await expect(page.getByText("5h of disposable income")).toBeVisible();
   // The usual figure, at $20, sits below.

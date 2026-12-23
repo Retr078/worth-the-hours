@@ -87,7 +87,7 @@ export function NavBar() {
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-cobalt-600 ${
+                  className={`rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-cobalt-600 dark:focus-visible:outline-cobalt-300 ${
                     active
                       ? "bg-cobalt-600 text-white dark:bg-cobalt-300 dark:text-zinc-950"
                       : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -113,7 +113,7 @@ export function NavBar() {
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-cobalt-600 ${
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-cobalt-600 dark:focus-visible:outline-cobalt-300 ${
                     active
                       ? "text-cobalt-600 dark:text-cobalt-300"
                       : "text-zinc-600 dark:text-zinc-400"

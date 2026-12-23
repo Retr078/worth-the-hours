@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -71,7 +71,7 @@ describe("DecideView follow-up", () => {
     const store = stored([{ ...decision, createdAt: new Date().toISOString() }]);
     renderWith(store, <DecideView />);
 
-    expect(await screen.findByRole("button", { name: /skip/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /add a new purchase/i })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /looking back/i })).toBeNull();
   });
 });
@@ -141,15 +141,19 @@ describe("DecideView this week", () => {
 
   it("sums up the last 7 days without opening Analytics", async () => {
     render7([{ ...decision, outcome: "skip", createdAt: new Date().toISOString() }]);
-    expect(await screen.findByText(/^Last 7 days:/)).toHaveTextContent(
-      "Last 7 days: saved 38m ($12.50), spent 0m ($0.00).",
-    );
+    const week = within(await screen.findByRole("region", { name: "Last 7 days" }));
+    expect(week.getByRole("group", { name: "Saved" })).toHaveTextContent("$12.5038m of work");
+    expect(week.getByRole("group", { name: "Spent" })).toHaveTextContent("$0.00");
+    expect(week.getByRole("group", { name: "Skip rate" })).toHaveTextContent("100%");
+    expect(week.getByRole("link", { name: "See all analytics" })).toHaveAttribute("href", "/analytics");
   });
 
-  it("says nothing when the week is empty", async () => {
+  it("shows zeros, and leaves out older decisions, when the week is empty", async () => {
     render7([decision]);
-    await screen.findByRole("button", { name: "Buy" });
-    expect(screen.queryByText(/^Last 7 days:/)).toBeNull();
+    const week = within(await screen.findByRole("region", { name: "Last 7 days" }));
+    expect(week.getByRole("group", { name: "Spent" })).toHaveTextContent("$0.00");
+    expect(week.queryByRole("group", { name: "Skip rate" })).toBeNull();
+    expect(week.queryByRole("group", { name: "Top spending tag" })).toBeNull();
   });
 });
 
@@ -192,7 +196,7 @@ describe("DecideView", () => {
       memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) }),
       <DecideView />,
     );
-    expect(await screen.findByRole("button", { name: /skip/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /add a new purchase/i })).toBeInTheDocument();
   });
 
   it("records a decision end to end and stores it", async () => {
@@ -200,13 +204,12 @@ describe("DecideView", () => {
     const store = memoryStore({ [STORAGE_KEYS.settings]: JSON.stringify(settings) });
     renderWith(store, <DecideView />);
 
-    await user.type(await screen.findByLabelText(/what is it/i), "Shoes");
-    await user.type(screen.getByLabelText(/price/i), "100");
-    await user.selectOptions(
-      screen.getByLabelText(/^tag$/i),
-      screen.getByRole("option", { name: "Food" }),
-    );
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await user.click(await screen.findByRole("button", { name: /add a new purchase/i }));
+    await user.type(screen.getByLabelText(/what is it/i), "Shoes{Enter}");
+    await user.type(screen.getByLabelText(/price/i), "100{Enter}");
+    for (const name of ["Food", "Yes, today", "Continue", "Skip"]) {
+      await user.click(screen.getByRole("button", { name }));
+    }
 
     await waitFor(() =>
       expect(JSON.parse(store.getItem(STORAGE_KEYS.decisions) ?? "[]")).toHaveLength(1),

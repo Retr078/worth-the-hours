@@ -68,6 +68,6 @@ test("does not ask about a recent decision", async ({ page }) => {
     decisions: [decision({ id: "n1", title: "Coffee", priceMinor: 500, tagId: "t-food", outcome: "skip", daysAgo: 2 })],
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Skip" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a new purchase" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Looking back" })).toHaveCount(0);
 });

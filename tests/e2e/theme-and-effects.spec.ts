@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { seed, SETTINGS, TAGS } from "./support/seed";
+import { fillPurchase, openAtPrice } from "./support/purchase";
 
 test("the theme chosen in Settings survives a reload and beats the system", async ({ page }) => {
   await seed(page, { settings: SETTINGS, tags: TAGS });
@@ -23,14 +24,13 @@ for (const [button, kind] of [["Skip", "skip"], ["Buy", "buy"], ["Wait", "wait"]
   test(`${button} plays its animation without blocking the next entry`, async ({ page }) => {
     await seed(page, { settings: SETTINGS, tags: TAGS });
     await page.goto("/");
-    await page.getByLabel("What is it?").fill("Lamp");
-    await page.getByLabel(/^price/i).fill("120");
-    await page.getByLabel("Tag", { exact: true }).selectOption("t-fun");
+    await fillPurchase(page, { title: "Lamp", price: "120", tag: "Entertainment" });
     await page.getByRole("button", { name: button, exact: true }).click();
 
     const effect = page.locator(`[data-effect="${kind}"]`);
     await expect(effect).toBeVisible();
-    await page.getByLabel("What is it?").fill("Next thing");
+    await openAtPrice(page, "Next thing");
+    await expect(page.getByLabel(/^Price/)).toBeFocused();
     await expect(effect).toHaveCount(0);
   });
 }

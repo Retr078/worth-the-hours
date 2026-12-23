@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { seed, SETTINGS, TAGS } from "./support/seed";
+import { fillPurchase } from "./support/purchase";
 
 test("a goal fills as purchases are skipped, and stays after a reload", async ({ page }) => {
   await seed(page, { settings: SETTINGS, tags: TAGS });
@@ -10,9 +11,7 @@ test("a goal fills as purchases are skipped, and stays after a reload", async ({
   await page.getByRole("button", { name: "Set goal" }).click();
 
   await page.goto("/");
-  await page.getByLabel("What is it?").fill("Shoes");
-  await page.getByLabel(/^Price/).fill("40");
-  await page.getByLabel("Tag", { exact: true }).selectOption("t-fun");
+  await fillPurchase(page, { title: "Shoes", price: "40", tag: "Entertainment" });
   await page.getByRole("button", { name: "Skip", exact: true }).click();
 
   const goal = page.getByRole("region", { name: "Goal: Trip" });
@@ -31,7 +30,7 @@ test("shows how far a purchase pushes the goal back", async ({ page }) => {
   await expect(page.getByRole("radio", { name: /Trip/ })).toBeChecked();
 
   await page.goto("/");
-  await page.getByLabel(/^Price/).fill("50");
+  await fillPurchase(page, { title: "Shoes", price: "50", tag: "Entertainment" });
   await page.getByText("See the full picture").click();
   await expect(page.getByText("if you buy this (2 weeks later)")).toBeVisible();
 });

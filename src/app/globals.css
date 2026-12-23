@@ -78,8 +78,41 @@ body {
 .fx-fill { transform: scaleX(var(--to)); animation: fill 700ms cubic-bezier(0.16, 1, 0.3, 1) 600ms backwards; }
 .fx-stripes { background: repeating-linear-gradient(45deg, #ffc83d 0 4px, #7a621f 4px 8px); }
 
+/* ---- The purchase pop-up ---- */
+.purchase-card {
+  opacity: 0;
+  transform: translateY(32px) scale(0.92);
+  /* While it fades out, a second click must not answer again. */
+  pointer-events: none;
+  transition: opacity 160ms ease-in, transform 160ms ease-in, overlay 160ms allow-discrete, display 160ms allow-discrete;
+}
+.purchase-card[open] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition-duration: 380ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+.purchase-card::backdrop {
+  background: rgb(12 16 34 / 0);
+  transition: background-color 200ms, overlay 200ms allow-discrete, display 200ms allow-discrete;
+}
+.purchase-card[open]::backdrop { background: rgb(12 16 34 / 0.6); }
+@starting-style {
+  .purchase-card[open] { opacity: 0; transform: translateY(32px) scale(0.92); }
+  .purchase-card[open]::backdrop { background: rgb(12 16 34 / 0); }
+}
+@keyframes step-in { from { opacity: 0; transform: translateX(var(--from-x, 0)); } }
+@keyframes fade-in { from { opacity: 0; } }
+.fx-step { animation: step-in 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+
 /* The ticket still appears and says what happened; nothing moves. */
 @media (prefers-reduced-motion: reduce) {
-  [data-effect], [data-effect] *, .fx-punch-in { animation: none !important; }
+  [data-effect], [data-effect] *, .fx-punch-in, .fx-hole { animation: none !important; }
   .fx-chad { display: none; }
+  .fx-step { animation: fade-in 150ms; }
+  .purchase-card, .purchase-card[open] { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @starting-style { .purchase-card[open] { transform: none; } }
 }

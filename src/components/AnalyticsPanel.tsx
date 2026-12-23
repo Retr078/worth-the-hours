@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
 import { filterByRange } from "@/lib/analytics";
 import { browserTimeZone, dayKey, dayPartsOf } from "@/lib/calendar";
 import { CURRENCIES, type Currency } from "@/lib/currency";
@@ -23,6 +23,7 @@ import { regretStats } from "@/lib/regret";
 import { SavedChart, TagChart, TimeChart } from "./charts";
 import { TriggerInsights } from "./TriggerInsights";
 import { LiveMessage } from "./LiveMessage";
+import { plural, SkipRateCard, SpentSavedCards, StatCard, TopTagCard } from "./StatCards";
 import { cardClass, fieldClass, labelClass } from "./ui";
 
 type Kind = "last7" | "last30" | "month" | "year" | "all" | "custom";
@@ -51,30 +52,6 @@ interface Props {
   timeZone?: string;
   /** Injectable for tests. Defaults to the current time. */
   now?: Date;
-}
-
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-function StatCard({
-  name,
-  swatch,
-  children,
-}: {
-  name: string;
-  swatch?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div role="group" aria-label={name} className={`${cardClass} space-y-1`}>
-      <p className="flex items-center gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-400">
-        {swatch && <span aria-hidden="true" className={`size-2.5 rounded-sm ${swatch}`} />}
-        {name}
-      </p>
-      {children}
-    </div>
-  );
 }
 
 const percent = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
@@ -390,20 +367,7 @@ export function AnalyticsPanel({ decisions, tags, waiting = [], defaultCurrency,
         <h2 id="summary-heading" className="text-lg font-semibold">
           Summary
         </h2>
-        <div className="grid grid-cols-2 gap-3">
-          <StatCard name="Spent" swatch="bg-[#f47230] dark:bg-[#e76624]">
-            <p className="text-2xl font-bold">{formatMoney(summary.spentMinor, currency)}</p>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {formatHours(summary.spentHours)} of work · {plural(summary.buyCount, "purchase", "purchases")}
-            </p>
-          </StatCard>
-          <StatCard name="Saved" swatch="bg-[#257de0] dark:bg-[#338ced]">
-            <p className="text-2xl font-bold">{formatMoney(summary.savedMinor, currency)}</p>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {formatHours(summary.savedHours)} of work · {summary.skipCount} skipped
-            </p>
-          </StatCard>
-        </div>
+        <SpentSavedCards summary={summary} currency={currency} />
       </section>
 
       {statusSection}
@@ -435,23 +399,8 @@ export function AnalyticsPanel({ decisions, tags, waiting = [], defaultCurrency,
               </p>
             </StatCard>
           )}
-          {facts.topTag && (
-            <StatCard name="Top spending tag">
-              <p className="font-semibold">{facts.topTag.name}</p>
-              <p className="text-2xl font-bold">{formatMoney(facts.topTag.spentMinor, currency)}</p>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                {formatHours(facts.topTag.spentHours)} of work
-              </p>
-            </StatCard>
-          )}
-          {facts.skipShare !== null && (
-            <StatCard name="Skip rate">
-              <p className="text-2xl font-bold">{Math.round(facts.skipShare * 100)}%</p>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                of the money you considered was skipped
-              </p>
-            </StatCard>
-          )}
+          <TopTagCard tag={facts.topTag} currency={currency} />
+          <SkipRateCard share={facts.skipShare} />
           {facts.longestSkipStreak >= 2 && (
             <StatCard name="Skip streak">
               <p className="text-2xl font-bold">{facts.longestSkipStreak}</p>

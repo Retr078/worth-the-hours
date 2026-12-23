@@ -1,6 +1,3 @@
-import { filterByRange, lastDaysRange, type Summary } from "./analytics";
-import type { Currency } from "./currency";
-import { summaryFor } from "./insights";
 import type { Decision, Tag } from "./types";
 
 export interface RegretCount {
@@ -35,14 +32,4 @@ export function regretStats(decisions: readonly Decision[], tags: readonly Tag[]
     answered: byTag.reduce((sum, t) => sum + t.answered, 0),
     byTag,
   };
-}
-
-/** Spent and saved in one currency over the last 7 calendar days, today included. */
-export function weekSummary(
-  decisions: readonly Decision[],
-  currency: Currency,
-  now: Date,
-  timeZone: string,
-): Summary {
-  return summaryFor(filterByRange(decisions, lastDaysRange(now, 7, timeZone)), currency);
 }

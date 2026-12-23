@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { regretStats, weekSummary } from "./regret";
+import { regretStats } from "./regret";
 import type { Decision } from "./types";
 
 const base: Decision = {
@@ -44,24 +44,5 @@ describe("regretStats", () => {
 
   it("is empty with no answers", () => {
     expect(regretStats([base], tags)).toEqual({ regretted: 0, answered: 0, byTag: [] });
-  });
-});
-
-describe("weekSummary", () => {
-  const now = new Date("2026-06-16T12:00:00.000Z");
-
-  it("totals the last 7 calendar days in one currency", () => {
-    const week = weekSummary(
-      [
-        base,
-        { ...base, outcome: "skip", priceMinor: 3000, hoursCost: 1.5 },
-        { ...base, createdAt: "2026-06-09T23:59:00.000Z" },
-        { ...base, currency: "EUR" },
-      ],
-      "USD",
-      now,
-      "UTC",
-    );
-    expect(week).toMatchObject({ spentMinor: 1000, savedMinor: 3000, savedHours: 1.5, buyCount: 1, skipCount: 1 });
   });
 });

@@ -73,13 +73,12 @@ test.describe("mobile", () => {
 
   test("lets the page scroll far enough that the tab bar never covers the last control", async ({ page }) => {
     await page.goto("/");
-    const skip = page.getByRole("button", { name: "Skip" });
-    await expect(skip).toBeVisible();
+    const last = page.getByRole("link", { name: "Add your monthly bills" });
+    await expect(last).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
     const tabBox = await page.getByRole("navigation", { name: "Tab bar" }).boundingBox();
-    const hint = page.getByText(/buy records what you spend/i);
-    const hintBox = await hint.boundingBox();
-    expect(hintBox!.y + hintBox!.height).toBeLessThanOrEqual(tabBox!.y);
+    const lastBox = await last.boundingBox();
+    expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(tabBox!.y);
   });
 });

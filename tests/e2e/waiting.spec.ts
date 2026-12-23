@@ -1,13 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { decision, seed, SETTINGS, TAGS, utcDay } from "./support/seed";
+import { fillPurchase } from "./support/purchase";
 
 test("Wait parks an item, which survives a reload and counts as nothing yet", async ({ page }) => {
   await seed(page, { settings: SETTINGS, tags: TAGS });
   await page.goto("/");
-  await page.getByLabel("What is it?").fill("Lamp");
-  await page.getByLabel(/^Price/).fill("30");
-  await page.getByLabel("Tag", { exact: true }).selectOption("t-fun");
+  await fillPurchase(page, { title: "Lamp", price: "30", tag: "Entertainment" });
   await page.getByRole("button", { name: "Wait", exact: true }).click();
 
   await page.reload();
@@ -21,9 +20,7 @@ test("Wait parks an item, which survives a reload and counts as nothing yet", as
 test("Wait can be set to 24 hours, and the timer decides when it is asked", async ({ page }) => {
   await seed(page, { settings: SETTINGS, tags: TAGS });
   await page.goto("/");
-  await page.getByLabel("What is it?").fill("Lamp");
-  await page.getByLabel(/^Price/).fill("30");
-  await page.getByLabel("Tag", { exact: true }).selectOption("t-fun");
+  await fillPurchase(page, { title: "Lamp", price: "30", tag: "Entertainment" });
   await page.getByLabel("Wait for").selectOption({ label: "24 hours" });
   await page.getByRole("button", { name: "Wait", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "ask again in 24 hours" })).toBeVisible();
@@ -93,7 +90,7 @@ test("a due item can be settled, and a follow-up can be put off", async ({ page 
 
   await page.getByRole("button", { name: "Ask me later" }).click();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Wait", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a new purchase" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Looking back" })).toHaveCount(0);
 
   await page.goto("/history");

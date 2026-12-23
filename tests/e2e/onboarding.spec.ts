@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { seed, SETTINGS, TAGS } from "./support/seed";
+import { openAtPrice } from "./support/purchase";
 
 test("works out the hourly rate from monthly income during first-use setup", async ({ page }) => {
   await page.goto("/");
@@ -18,6 +19,7 @@ test("works out the hourly rate from monthly income during first-use setup", asy
   // The app opens, and the derived rate is what the preview uses (100 / 20.83 = 4h 48m).
   await expect(page.getByText("Hi, Sam.")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await openAtPrice(page);
   await page.getByLabel(/^Price/).fill("100");
   await expect(page.getByText(/4h 48m of work/)).toBeVisible();
   await expect(page.getByText("at $20.83/hour")).toBeVisible();
