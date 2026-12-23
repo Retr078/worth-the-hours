@@ -6,6 +6,7 @@
 :root {
   --background: #eef1f8;
   --foreground: #14204a;
+  --glass: rgb(12 16 34 / 0.35);
 }
 
 @theme inline {
@@ -90,17 +91,32 @@ body {
   opacity: 1;
   transform: none;
   pointer-events: auto;
-  transition-duration: 380ms;
+  transition-duration: 450ms;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 .purchase-card::backdrop {
   background: rgb(12 16 34 / 0);
-  transition: background-color 200ms, overlay 200ms allow-discrete, display 200ms allow-discrete;
+  backdrop-filter: blur(0);
+  transition: background-color 250ms, backdrop-filter 250ms, overlay 250ms allow-discrete, display 250ms allow-discrete;
 }
-.purchase-card[open]::backdrop { background: rgb(12 16 34 / 0.6); }
+.purchase-card[open]::backdrop {
+  background: var(--glass);
+  backdrop-filter: blur(12px) saturate(1.4);
+  transition-duration: 450ms;
+}
+
+/* The same glass behind the Buy, Skip and Wait ticket. The blur is there at once, taking
+   over from the pop-up's, so the page never sharpens in between; then all of it fades. */
+.effect-veil {
+  background: var(--glass);
+  backdrop-filter: blur(12px) saturate(1.4);
+  animation: tint-in 250ms ease-out, veil-out 450ms ease-in-out calc(var(--effect-ms) - 450ms) forwards;
+}
+@keyframes tint-in { from { background: rgb(12 16 34 / 0); } }
+@keyframes veil-out { to { opacity: 0; } }
 @starting-style {
   .purchase-card[open] { opacity: 0; transform: translateY(32px) scale(0.92); }
-  .purchase-card[open]::backdrop { background: rgb(12 16 34 / 0); }
+  .purchase-card[open]::backdrop { background: rgb(12 16 34 / 0); backdrop-filter: blur(0); }
 }
 @keyframes step-in { from { opacity: 0; transform: translateX(var(--from-x, 0)); } }
 @keyframes fade-in { from { opacity: 0; } }

@@ -32,7 +32,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
+        // Last runs first. See css-from-disk.mjs.
+        loaders: ["@tailwindcss/turbopack", "./css-from-disk.mjs"],
         as: "*.css",
       },
     },

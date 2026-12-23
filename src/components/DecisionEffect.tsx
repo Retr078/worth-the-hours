@@ -31,7 +31,7 @@ function Countdown({ hours }: { hours: number }) {
 }
 
 /**
- * Plays what just happened to the hours, on a ticket above the tab bar. Purely
+ * Plays what just happened to the hours, on a ticket mid-screen over the blurred page. Purely
  * decorative: the form's status message says the same in words, and nothing
  * here can be tapped, so the next entry is never held up.
  */
@@ -48,43 +48,48 @@ export function DecisionEffect({ effect, onDone }: { effect: Effect; onDone: () 
   return (
     <div
       aria-hidden="true"
-      data-effect={kind}
-      className="pointer-events-none fixed inset-x-4 bottom-20 z-20 mx-auto max-w-sm overflow-hidden rounded-2xl bg-ticket p-4 text-white shadow-xl md:bottom-6"
+      className="effect-veil pointer-events-none fixed inset-0 z-50 grid place-items-center p-4"
+      style={{ "--effect-ms": `${EFFECT_MS}ms` } as CSSProperties}
     >
-      <p className="font-clock text-2xl font-bold uppercase">
-        {TITLE[kind]} {formatHours(hours)}
-      </p>
-      {kind === "wait" && <Countdown hours={waitHours} />}
-      <div className="mt-2 flex min-h-8 items-center justify-center gap-1.5">
-        {Array.from({ length: count }, (_, i) => (
-          <span
-            key={i}
-            data-block
-            className={`relative size-6 rounded ${kind === "wait" ? "fx-stripes" : "bg-punch"} fx-${kind}`}
-            // Each block starts a beat after the last; skips fly toward the middle of the bar.
-            style={{ "--delay": `${i * 90}ms`, "--dx": `${((count - 1) / 2 - i) * 30}px` } as CSSProperties}
-          >
-            {kind === "buy" && (
-              <>
-                <span data-hole className="fx-hole absolute inset-1.5 rounded-full bg-ticket" />
-                <span className="fx-chad absolute inset-2 rounded-full bg-punch" />
-              </>
-            )}
-          </span>
-        ))}
-        {extra > 0 && <span className="text-sm">+{extra}</span>}
-      </div>
-      {kind === "skip" && (
-        <div className="mt-6 text-sm">
-          {goal ? `Goal: ${goal.name}` : "Time banked"}
-          <div className="mt-1 h-3 overflow-hidden rounded-full bg-white/20">
-            <div
-              className="fx-fill h-full origin-left bg-emerald-400"
-              style={{ "--from": goal?.from ?? 0, "--to": goal?.to ?? 1 } as CSSProperties}
-            />
-          </div>
+      <div
+        data-effect={kind}
+        className="w-full max-w-sm overflow-hidden rounded-2xl bg-ticket p-4 text-white shadow-xl"
+      >
+        <p className="font-clock text-2xl font-bold uppercase">
+          {TITLE[kind]} {formatHours(hours)}
+        </p>
+        {kind === "wait" && <Countdown hours={waitHours} />}
+        <div className="mt-2 flex min-h-8 items-center justify-center gap-1.5">
+          {Array.from({ length: count }, (_, i) => (
+            <span
+              key={i}
+              data-block
+              className={`relative size-6 rounded ${kind === "wait" ? "fx-stripes" : "bg-punch"} fx-${kind}`}
+              // Each block starts a beat after the last; skips fly toward the middle of the bar.
+              style={{ "--delay": `${i * 90}ms`, "--dx": `${((count - 1) / 2 - i) * 30}px` } as CSSProperties}
+            >
+              {kind === "buy" && (
+                <>
+                  <span data-hole className="fx-hole absolute inset-1.5 rounded-full bg-ticket" />
+                  <span className="fx-chad absolute inset-2 rounded-full bg-punch" />
+                </>
+              )}
+            </span>
+          ))}
+          {extra > 0 && <span className="text-sm">+{extra}</span>}
         </div>
-      )}
+        {kind === "skip" && (
+          <div className="mt-6 text-sm">
+            {goal ? `Goal: ${goal.name}` : "Time banked"}
+            <div className="mt-1 h-3 overflow-hidden rounded-full bg-white/20">
+              <div
+                className="fx-fill h-full origin-left bg-emerald-400"
+                style={{ "--from": goal?.from ?? 0, "--to": goal?.to ?? 1 } as CSSProperties}
+              />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
